@@ -176,6 +176,8 @@ fn main() {
             commands::star,
             commands::labels,
             commands::set_label,
+            commands::rename_label,
+            commands::delete_label,
             commands::undo,
             commands::mark_read,
             commands::load_body,

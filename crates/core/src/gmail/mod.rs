@@ -97,6 +97,10 @@ pub trait ImapOps {
     /// is no error, and neither is a name the server does not want: putting
     /// the label on a message then says so.
     fn create_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
+    /// Gives a label another name, and with it the labels below it.
+    fn rename_label(&mut self, from: &str, to: &str) -> impl Future<Output = Result<()>> + Send;
+    /// Deletes a label. Its mail stays, and so do the labels below it.
+    fn delete_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
     /// `UID STORE ±FLAGS`, without `.SILENT`. Returns the UIDs answered for.
     fn store_flags(
         &mut self,

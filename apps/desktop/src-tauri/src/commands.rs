@@ -403,6 +403,29 @@ pub fn set_label(
     Ok(ops.into_iter().map(op).collect())
 }
 
+/// Gives a label and those below it another name. Returns the name as it is now.
+#[tauri::command]
+pub async fn rename_label(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    from: String,
+    to: String,
+) -> CmdResult<String> {
+    let svc = svc(&state, account)?;
+    svc.rename_label(&from, &to).await.map_err(err)
+}
+
+/// Deletes a label; its mail stays.
+#[tauri::command]
+pub async fn delete_label(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    label: String,
+) -> CmdResult<()> {
+    let svc = svc(&state, account)?;
+    svc.delete_label(&label).await.map_err(err)
+}
+
 /// Nothing is undone when the token mixes accounts: no action gives such one.
 #[tauri::command]
 pub fn undo(state: State<'_, AppState>, token: Vec<RowId>) -> CmdResult<()> {

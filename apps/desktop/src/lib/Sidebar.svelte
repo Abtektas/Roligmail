@@ -5,6 +5,7 @@
   import { healthStatus } from './healthStatus';
   import { STAR } from './actionIcons';
   import { labelTree } from './labels';
+  import RowMenu from './RowMenu.svelte';
 
   let {
     view,
@@ -15,6 +16,8 @@
     draftCount = 0,
     labels = [],
     onlabels = () => {},
+    onrename,
+    ondelete,
     oncompose = () => {},
     ondrafts = () => {},
     ondiagnostics = () => {},
@@ -37,6 +40,9 @@
     labels?: string[];
     /** Lists them, where the sidebar has no room for names. */
     onlabels?: () => void;
+    /** Without them the labels have no menu: at Microsoft they are folders. */
+    onrename?: (name: string) => void;
+    ondelete?: (name: string) => void;
     oncompose?: () => void;
     ondrafts?: () => void;
     ondiagnostics?: () => void;
@@ -68,6 +74,19 @@
   };
 
   const rows = $derived(labelTree(labels));
+
+  /** The menu of a label. */
+  let menu = $state<{ name: string; x: number; y: number } | null>(null);
+  const openMenu = (name: string) => (e: MouseEvent) => {
+    if (!onrename) return;
+    e.preventDefault();
+    menu = { name, x: e.clientX, y: e.clientY };
+  };
+  const pick = (go: ((name: string) => void) | undefined) => () => {
+    const name = menu?.name;
+    menu = null;
+    if (name) go?.(name);
+  };
 
   const status = $derived(health ? healthStatus(health, Date.now() / 1000) : '');
 </script>
@@ -117,7 +136,7 @@
       <h2>{strings.labels.title}</h2>
       {#each rows as l (l.name)}
         {const current = $derived(page === 'list' && view === labelView(l.name))}
-        <button class="item name" aria-current={current ? 'page' : undefined} aria-label={l.name} title={l.name} style:padding-left="{12 + 12 * Math.min(l.depth, 4)}px" onclick={() => onselect(labelView(l.name))}>
+        <button class="item name" aria-current={current ? 'page' : undefined} aria-label={l.name} title={l.name} style:padding-left="{12 + 12 * Math.min(l.depth, 4)}px" onclick={() => onselect(labelView(l.name))} oncontextmenu={openMenu(l.name)}>
           <span class="label">{l.short}</span>
         </button>
       {/each}
@@ -137,6 +156,18 @@
     <span class="dot" aria-hidden="true"></span><span class="label">{status || strings.diagnostics}</span>
   </button>
 </nav>
+
+{#if menu}
+  <RowMenu
+    x={menu.x}
+    y={menu.y}
+    more={[
+      { title: strings.labels.rename, run: pick(onrename) },
+      { title: strings.labels.delete, danger: true, run: pick(ondelete) },
+    ]}
+    onclose={() => (menu = null)}
+  />
+{/if}
 
 <style>
   nav {

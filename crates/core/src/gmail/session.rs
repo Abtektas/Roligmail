@@ -7,7 +7,7 @@
 use super::parse;
 use super::patience::Patience;
 use crate::auth::{Credential, Login};
-use crate::gmail::labels::encode_mutf7;
+use crate::gmail::labels::{checked_name, encode_mutf7};
 use crate::gmail::{FlagUpdate, Idle, IdleOutcome, ImapOps, SelectInfo, SpecialUse};
 use crate::store::{Flags, MessageMeta};
 use crate::{AuthError, CoreError, Result};
@@ -503,6 +503,19 @@ impl ImapOps for GmailSession {
             Err(CoreError::Rejected(_)) => Ok(()),
             done => done,
         }
+    }
+
+    async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
+        let (from, to) = (checked_name(from)?, checked_name(to)?);
+        let cmd = format!("RENAME {} {}", label_arg(&from)?, label_arg(&to)?);
+        self.command("RENAME", &cmd, |_| {}).await
+    }
+
+    async fn delete_label(&mut self, name: &str) -> Result<()> {
+        // Never a folder of Gmail: with it would go mail.
+        let name = checked_name(name)?;
+        let cmd = format!("DELETE {}", label_arg(&name)?);
+        self.command("DELETE", &cmd, |_| {}).await
     }
 
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {

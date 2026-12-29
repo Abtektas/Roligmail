@@ -146,6 +146,13 @@ Object.assign(api, {
     labelled[id] = (labelled[id] ?? []).filter((l) => l !== name).concat(on ? [name] : []);
     return ['1'];
   },
+  renameLabel: async (account, from, to) => {
+    for (const id in labelled) if (id.startsWith(`${account}-`)) labelled[id] = labelled[id].map((l) => (l === from || l.startsWith(`${from}/`) ? to + l.slice(from.length) : l));
+    return to;
+  },
+  deleteLabel: async (account, name) => {
+    for (const id in labelled) if (id.startsWith(`${account}-`)) labelled[id] = labelled[id].filter((l) => l !== name);
+  },
   getThread: async (id) => thread(id),
   searchLocal: async (q) => found(showing(), q).slice(0, 4),
   searchServer: async (account, q, _limit, exclude) => {

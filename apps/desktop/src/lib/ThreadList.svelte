@@ -355,12 +355,17 @@
     y={m.y}
     actions={menuActions(scope, m.thread.unread, m.thread.starred)}
     onpick={(a) => act(m.thread, a)}
-    onlabel={scope === 'mail' && canLabel(m.thread.thrid)
-      ? () => {
-          labelling = m.thread;
-          menu = null;
-        }
-      : undefined}
+    more={scope === 'mail' && canLabel(m.thread.thrid)
+      ? [
+          {
+            title: strings.labels.set,
+            run: () => {
+              labelling = m.thread;
+              menu = null;
+            },
+          },
+        ]
+      : []}
     onclose={() => (menu = null)}
   />
 {/if}

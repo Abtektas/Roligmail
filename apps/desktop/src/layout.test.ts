@@ -476,6 +476,44 @@ describe('labels', () => {
     expect(setLabel()).toHaveBeenLastCalledWith('1', 'Bills', true);
   });
 
+  test('a_label_gets_another_name_or_goes', async () => {
+    const rename = vi.spyOn(api, 'renameLabel').mockRejectedValueOnce('refused: there is a label with this name').mockResolvedValue('Money/Bills');
+    const remove = vi.spyOn(api, 'deleteLabel').mockResolvedValue();
+    render(App);
+    await flush();
+    await fireEvent.click(screen.getByRole('button', { name: 'Bills' }));
+    const menu = async (entry: string, of: string) => {
+      await fireEvent.contextMenu(screen.getByRole('button', { name: of }));
+      await fireEvent.click(screen.getByRole('menuitem', { name: entry }));
+      await flush();
+    };
+    await menu(text.rename, 'Bills');
+    const field = screen.getByLabelText<HTMLInputElement>(text.name);
+    expect(field.value).toBe('Bills');
+    await fireEvent.input(field, { target: { value: 'Work' } });
+    await fireEvent.click(screen.getByRole('button', { name: text.save }));
+    await flush();
+    expect(screen.getByRole('alert').textContent).toBe('there is a label with this name');
+    vi.mocked(api.labels).mockResolvedValue(['Money/Bills', 'Work']);
+    await fireEvent.input(field, { target: { value: 'Money/Bills' } });
+    await fireEvent.click(screen.getByRole('button', { name: text.save }));
+    await flush();
+    expect(rename).toHaveBeenLastCalledWith(1, 'Bills', 'Money/Bills');
+    expect(screen.queryByLabelText(text.name)).toBeNull();
+    // The list that shows goes on with the new name.
+    expect(screen.getByRole('heading', { level: 1, name: 'Money/Bills' })).toBeTruthy();
+
+    await menu(text.delete, 'Money/Bills');
+    await fireEvent.click(screen.getByRole('button', { name: strings.cancel }));
+    await flush();
+    expect(remove).not.toHaveBeenCalled();
+    await menu(text.delete, 'Money/Bills');
+    await fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: strings.delete }));
+    await flush();
+    expect(remove).toHaveBeenCalledExactlyOnceWith(1, 'Money/Bills');
+    expect(screen.getByRole('heading', { level: 1, name: strings.views.inbox })).toBeTruthy();
+  });
+
   test('microsoft_has_folders_that_cannot_be_set_and_no_promotions', async () => {
     vi.mocked(api.accounts).mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
     render(App);
@@ -487,5 +525,7 @@ describe('labels', () => {
     expect(screen.queryByRole('button', { name: text.remove('Work') })).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.getByRole('button', { name: strings.onlyUnread })).toBeTruthy();
+    await fireEvent.contextMenu(screen.getByRole('button', { name: 'Work' }));
+    expect(screen.queryByRole('menuitem')).toBeNull();
   });
 });

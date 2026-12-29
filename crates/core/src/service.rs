@@ -14,7 +14,7 @@ use crate::compose::mime::{ComposeError, MAX_SEND_BYTES, build, parse_address, r
 use crate::compose::prefill::{self, Original, addr_key, mailbox_key};
 use crate::compose::{AttachmentRef, Draft, DraftId, DraftKind, DraftSync, SavedDraft, mail_text};
 use crate::events::{CoreEvent, EventBus, SyncHealth};
-use crate::gmail::{GmailSession, Idle, ImapOps, SpecialUse, trusted_sender};
+use crate::gmail::{GmailSession, Idle, ImapOps, SpecialUse, labels, trusted_sender};
 use crate::lock::{SyncLock, private_dir};
 use crate::microsoft::{GraphSender, GraphSession, Mailbox};
 use crate::mime::{self, ParsedMessage, PartInfo};
@@ -701,6 +701,56 @@ where
         }
         let applied = self.lock().apply_label(self.acct, thrid, name, on)?;
         Ok(UndoToken(self.announce(applied)))
+    }
+
+    /// Gives a label and those below it another name, at Gmail and here. Needs
+    /// a connection. Returns the name as it is now.
+    pub async fn rename_label(&self, from: &str, to: &str) -> Result<String> {
+        let to = labels::checked_name(to)?;
+        let refused = |why: &str| Err(CoreError::Refused(why.into()));
+        if to == from {
+            return Ok(to);
+        }
+        if labels::renamed(&to, from, "").is_some() {
+            return refused("a label cannot go below itself");
+        }
+        let lower = to.to_lowercase();
+        let there = |l: &String| l != from && l.to_lowercase() == lower;
+        if self.changeable_labels(from)?.iter().any(there) {
+            return refused("there is a label with this name");
+        }
+        self.with_conn(async |conn| conn.rename_label(from, &to).await)
+            .await?;
+        self.lock().rename_label(self.acct, from, &to)?;
+        Ok(to)
+    }
+
+    /// Deletes a label at Gmail and here. Its mail stays, and so do the labels
+    /// below it. Needs a connection, and cannot be undone.
+    pub async fn delete_label(&self, name: &str) -> Result<()> {
+        self.changeable_labels(name)?;
+        self.with_conn(async |conn| conn.delete_label(name).await)
+            .await?;
+        self.lock().delete_label(self.acct, name)
+    }
+
+    /// All labels, if `name` is one that can be changed now.
+    fn changeable_labels(&self, name: &str) -> Result<Vec<String>> {
+        if !self.can_label()? {
+            return Err(CoreError::Refused("this account has no labels".into()));
+        }
+        let store = self.lock();
+        let all = store.labels(self.acct)?;
+        if !all.iter().any(|l| l == name) {
+            return Err(CoreError::NotFound);
+        }
+        // They hold the names as they were.
+        if store.has_open_ops(self.acct)? {
+            return Err(CoreError::Refused(
+                "some changes are still on their way to Gmail; try again in a moment".into(),
+            ));
+        }
+        Ok(all)
     }
 
     /// Takes an action back. Goes through this service's store: it

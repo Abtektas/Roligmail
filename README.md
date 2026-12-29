@@ -19,7 +19,7 @@ so reading, searching and moving between messages never waits on the network.
 - Inbox (Primary and Promotions), Starred, Sent, All Mail, Spam and Trash
   views. The Inbox can show only unread mail.
 - Gmail's labels: a view for each, and putting them on a conversation, taking them
-  off and creating new ones, with undo. The folders of Microsoft 365 are listed in
+  off and creating new ones, with undo, and renaming and deleting them. The folders of Microsoft 365 are listed in
   the same place, but mail cannot be moved to them yet.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
@@ -102,8 +102,8 @@ Planned features and jobs to pick up are in the roadmap, under
   on one network. The log would say `IDLE connection failed`.
 - VoiceOver by ear, and the window's place with an external display.
 - A star set in Gmail that shows up here.
-- Labels with a real account: adding, removing and creating one, also with letters
-  such as ş or å in its name. The tests ran against a made-up server.
+- Labels with a real account: adding, removing, creating, renaming and deleting one,
+  also with letters such as ş or å in its name. The tests ran against a made-up server.
 - Sending at a chosen time, with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
@@ -133,9 +133,9 @@ Planned features and jobs to pick up are in the roadmap, under
   a check whether a certificate was revoked, smart cards on macOS, and search in
   encrypted mail. What was decrypted stays in memory only, so the card is needed
   again after a restart.
-- Filters like those of Gmail that sort new mail. Labels cannot be renamed,
-  deleted or given a colour here, one without mail is not listed, and there is no
-  list of the labels of all accounts together.
+- Filters like those of Gmail that sort new mail. Labels cannot be given a colour
+  here, one without mail is not listed, and there is no list of the labels of all
+  accounts together.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.
 - Windows, and Linux packages other than the `.deb`.

@@ -137,6 +137,13 @@ pub fn checked_name(name: &str) -> Result<String> {
     Ok(parts.join("/"))
 }
 
+/// The name of `label` after `from` became `to`: also of a label below it.
+/// `None` if that changes nothing for it.
+pub fn renamed(label: &str, from: &str, to: &str) -> Option<String> {
+    let rest = label.strip_prefix(from)?;
+    (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
+}
+
 /// The kind of a Gmail system label, as stored in `labels.system_kind`.
 pub fn system_kind(label: &str) -> Option<&'static str> {
     Some(match label {

@@ -561,6 +561,10 @@ export const api = {
   act: (thrid: Id, scope: Scope, action: ActionName) => invoke<Id[]>('act', { thrid, scope, action }),
   /** The user's labels that have mail, sorted. */
   labels: (account: AccountNo = shown) => invoke<string[]>('labels', { account }),
+  /** Also the labels below it. Returns the name as it is now. */
+  renameLabel: (account: AccountNo, from: string, to: string) => invoke<string>('rename_label', { account, from, to }),
+  /** Its mail stays. */
+  deleteLabel: (account: AccountNo, label: string) => invoke<void>('delete_label', { account, label }),
   /** On the whole conversation. A new name makes the label. Returns the token for `undo`. */
   setLabel: (thrid: Id, label: string, on: boolean) => invoke<Id[]>('set_label', { thrid, label, on }),
   undo: (token: Id[]) => invoke<void>('undo', { token }),
