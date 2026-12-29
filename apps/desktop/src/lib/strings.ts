@@ -80,6 +80,7 @@ export const strings = {
   searchPlaceholder: 'Search mail',
   searchAll: 'Search all accounts',
   loadingBody: 'Downloading this message…',
+  goneElsewhere: 'This conversation was moved or deleted. Your reply is kept.',
   bodyFailed: 'Could not download this message.',
   retry: 'Retry',
   fromGmail: 'From the mail server',

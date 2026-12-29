@@ -146,7 +146,7 @@ test('state_is_read_only_after_the_window_listens', async () => {
   expect(api.accounts).toHaveBeenCalled();
 });
 
-const hello = (thrid: string) => ({ thrid, subject: `Hello ${thrid}`, scope: 'mail' as const, messages: [] });
+const hello = (thrid: string) => ({ thrid, subject: `Hello ${thrid}`, scope: 'mail' as const, scopes: ['mail' as const], messages: [] });
 
 test('a_clicked_notification_leaves_drafts_and_opens_its_thread', async () => {
   vi.spyOn(api, 'health').mockResolvedValue(health(null));

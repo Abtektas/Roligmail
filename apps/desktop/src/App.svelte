@@ -464,6 +464,7 @@
                   scope={search === null ? scopeOf(view) : undefined}
                   onreply={(on) => (replying = on)}
                   onclose={() => (peek ? (peek = false) : (open = null))}
+                  ongone={() => (open = null)}
                 />
               {:else}
                 {@render top()}

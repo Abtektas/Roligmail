@@ -45,7 +45,6 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 
 ### Small jobs to start with
 
-- Close or mark the open mail when it was removed on another device: `update()` in `apps/desktop/src/lib/ThreadView.svelte` does not check for that.
 - Hide the Promotions tab for a Microsoft 365 account: `apps/desktop/src/lib/ThreadList.svelte`.
 - Say so when a search uses a word that Exchange does not know, instead of showing no hits: `kql()` in `crates/core/src/microsoft/mod.rs`.
 
