@@ -116,12 +116,12 @@ export interface SummarySettings {
 /** Apple's model on this Mac. `off`: Apple Intelligence is off. */
 export type SummaryModel = 'ready' | 'off' | 'loading' | 'unsupported';
 
-/** A model of Ollama on this computer, for a system without its own. */
+/** The model on this computer, for a system without its own. */
 export interface ModelChoice {
   address: string;
   /** `null`: no translations and summaries. */
   name: string | null;
-  /** It is of the Ollama that Roligmail installed, not of the one at `address`. */
+  /** Roligmail installed it and runs it; it is not of the Ollama at `address`. */
   own: boolean;
 }
 
@@ -131,19 +131,19 @@ export interface ModelOffer {
   ask: boolean;
   /** The recommended one first. `needs`: free space. */
   models: { name: string; bytes: number; needs: number }[];
-  /** Ollama itself comes too; `null`: it is there. */
+  /** What runs the model comes too; `null`: it is there. */
   program: { version: string; bytes: number } | null;
   /** Into `folder`, and not to an Ollama of the user. */
   own: boolean;
   folder: string;
   freeBytes: number;
   memoryBytes: number;
-  /** The Ollama that Roligmail installed is an old one. */
+  /** The program that Roligmail installed is an old one. */
   outdated: boolean;
 }
 
 export interface ModelProgress {
-  step: 'program' | 'start' | 'model';
+  step: 'program' | 'model' | 'start';
   done: number;
   total: number;
 }

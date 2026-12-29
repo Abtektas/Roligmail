@@ -172,10 +172,10 @@ Object.assign(api, {
       : { kind: 'elsewhere' },
   modelOffer: async () => ({
     ask: q.has('model'),
-    models: [{ name: 'gemma4:e2b', bytes: 4.6e9, needs: 5.8e9 }, { name: 'gemma4:e4b', bytes: 6.6e9, needs: 7.8e9 }],
-    program: { version: '0.33.3', bytes: 1.43e9 },
+    models: [{ name: 'gemma4:e2b', bytes: 3.5e9, needs: 4.7e9 }, { name: 'gemma4:e4b', bytes: 5.5e9, needs: 6.6e9 }],
+    program: { version: 'b13805', bytes: 3.3e7 },
     own: true,
-    folder: '/home/me/.local/share/mailclient/ollama',
+    folder: '/home/me/.local/share/mailclient/llama',
     freeBytes: q.get('model') === 'full' ? 3e9 : 1.2e11,
     memoryBytes: 1.6e10,
     outdated: false,

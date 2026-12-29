@@ -1,9 +1,10 @@
 //! Translations and summaries by a model that a server on this computer runs:
-//! Ollama, which the user installs or lets Roligmail install
-//! ([`crate::ollama`]). No text leaves the computer.
+//! an Ollama of the user, or the llama.cpp that Roligmail installs
+//! ([`crate::llama`]). No text leaves the computer.
 //!
-//! - The address is a loopback one, and nothing else can be asked: no proxy,
-//!   no redirect, no name lookup.
+//! - Ollama has a loopback address, and nothing else can be asked: no proxy,
+//!   no redirect, no name lookup. llama.cpp listens at a socket in a folder of
+//!   the user, where no other user, no web page and no computer can ask it.
 //! - Ollama also offers models that run in its cloud. They are left out, and
 //!   each request looks again just before it sends a text.
 //! - The model gets no tools. Its answer is text of an unknown origin.
@@ -11,15 +12,17 @@
 //! Every call that asks the server blocks: not for the main thread, nor for a
 //! task of an async runtime.
 
-use crate::ollama::{InstallError, Offered};
+use crate::llama::{InstallError, Offered};
 use crate::translate::{Cancel, Outcome, Stopped};
 use crate::{CoreError, Result, language, summary};
 use reqwest::Url;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -28,12 +31,14 @@ pub const DEFAULT_ADDRESS: &str = "http://127.0.0.1:11434";
 
 /// For a question that needs no model.
 const QUICK: Duration = Duration::from_secs(3);
+/// The same while llama.cpp wakes up: it answers when the model is loaded.
+const WAKES: Duration = Duration::from_secs(60);
 /// For one answer of the model. Without a GPU, loading alone can take a minute.
 const SLOW: Duration = Duration::from_secs(300);
 /// How often a request looks whether its mail was closed.
 const LOOK: Duration = Duration::from_millis(100);
 /// The same for all requests: another size makes Ollama load the model again.
-const CONTEXT: u32 = 8192;
+pub const CONTEXT: u32 = 8192;
 /// Bytes of the texts in one request, so that question and answer fit into
 /// [`CONTEXT`] in any language and a cancel does not wait long.
 const REQUEST_BYTES: usize = 2000;
@@ -48,9 +53,16 @@ const SILENT: Duration = Duration::from_secs(120);
 /// A line of that report.
 const MAX_LINE: usize = 64 << 10;
 
-/// The server, by an address of this computer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Server(SocketAddr);
+/// A server on this computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Server(At);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum At {
+    Ollama(SocketAddr),
+    /// The socket of llama.cpp.
+    Llama(PathBuf),
+}
 
 /// A model that runs on this computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -68,7 +80,7 @@ pub struct LocalModel {
     name: String,
 }
 
-/// The server did not answer as Ollama does. No text: it could quote a mail.
+/// The server did not answer as it should. No text: it could quote a mail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Failed;
 
@@ -113,6 +125,17 @@ impl Tag {
     }
 }
 
+/// What llama.cpp has: the one model it was started with.
+#[derive(Deserialize)]
+struct Loaded {
+    data: Vec<LoadedModel>,
+}
+
+#[derive(Deserialize)]
+struct LoadedModel {
+    id: String,
+}
+
 /// A line of the answer to [`Server::pull`]. Each file of a model has a digest.
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -131,14 +154,32 @@ struct Answer {
     done_reason: String,
 }
 
+/// The same from llama.cpp.
+#[derive(Deserialize)]
+struct Choices {
+    choices: Vec<Choice>,
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    message: Message,
+    #[serde(default)]
+    finish_reason: String,
+}
+
 #[derive(Deserialize)]
 struct Message {
     content: String,
 }
 
 impl Server {
-    /// `None` when `address` is not one of this computer, such as
-    /// `http://localhost:11434`.
+    /// The llama.cpp that listens at `socket`.
+    pub fn llama(socket: &Path) -> Server {
+        Server(At::Llama(socket.to_owned()))
+    }
+
+    /// The Ollama at `address`. `None` when that is not one of this computer,
+    /// such as `http://localhost:11434`.
     pub fn new(address: &str) -> Option<Server> {
         let url = Url::parse(address.trim()).ok()?;
         let plain = url.scheme() == "http"
@@ -152,11 +193,12 @@ impl Server {
             "localhost" => IpAddr::V4(Ipv4Addr::LOCALHOST),
             host => host.trim_matches(['[', ']']).parse().ok()?,
         };
-        (plain && ip.is_loopback()).then(|| Server(SocketAddr::new(ip, url.port().unwrap_or(80))))
+        let at = SocketAddr::new(ip, url.port().unwrap_or(80));
+        (plain && ip.is_loopback()).then_some(Server(At::Ollama(at)))
     }
 
     /// The models that run on this computer; `None` when no server answers.
-    pub fn models(self) -> Option<Vec<Installed>> {
+    pub fn models(&self) -> Option<Vec<Installed>> {
         let tags = block_on(self.tags())?.ok()?;
         let mut models: Vec<Installed> = tags
             .into_iter()
@@ -170,12 +212,17 @@ impl Server {
         Some(models)
     }
 
-    /// Has the server get `model` from Ollama's library. `progress` gets the
+    /// Whether llama.cpp has loaded its model, or Ollama answers.
+    pub fn answers(&self) -> bool {
+        matches!(block_on(self.tags()), Some(Ok(_)))
+    }
+
+    /// Has Ollama get `model` from its library. `progress` gets the
     /// bytes that are there. After an error or a cancel the next call goes on
     /// where this one stopped.
     pub fn pull(
-        self,
-        model: Offered,
+        &self,
+        model: &Offered,
         cancel: &Cancel,
         progress: impl Fn(u64),
     ) -> std::result::Result<(), InstallError> {
@@ -187,14 +234,14 @@ impl Server {
     }
 
     async fn pulled(
-        self,
-        model: Offered,
+        &self,
+        model: &Offered,
         progress: impl Fn(u64),
     ) -> std::result::Result<(), InstallError> {
         let failed = |_| InstallError::Model;
-        let http = Self::local().read_timeout(SILENT).build().map_err(failed)?;
+        let http = self.local().read_timeout(SILENT).build().map_err(failed)?;
         let mut answer = http
-            .post(format!("http://{}/api/pull", self.0))
+            .post(self.url("/api/pull"))
             .json(&json!({ "model": model.name, "stream": true }))
             .send()
             .await
@@ -224,35 +271,126 @@ impl Server {
                 return Err(InstallError::Model);
             }
         }
-        let here = LocalModel::new(self, model.name).is_here().await;
+        let here = LocalModel::new(self.clone(), model.name).is_here().await;
         match here {
             Ok(true) if whole => Ok(()),
             _ => Err(InstallError::Model),
         }
     }
 
-    fn http() -> std::result::Result<reqwest::Client, Failed> {
-        Ok(Self::local().build()?)
+    fn http(&self) -> std::result::Result<reqwest::Client, Failed> {
+        Ok(self.local().build()?)
     }
 
-    fn local() -> reqwest::ClientBuilder {
-        reqwest::Client::builder()
+    fn local(&self) -> reqwest::ClientBuilder {
+        let http = reqwest::Client::builder()
             // A proxy of the system would get the mail.
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(QUICK)
+            .connect_timeout(QUICK);
+        match &self.0 {
+            At::Ollama(_) => http,
+            At::Llama(socket) => http.unix_socket(socket.as_path()),
+        }
     }
 
-    async fn tags(self) -> std::result::Result<Vec<Tag>, Failed> {
-        let answer = Self::http()?
-            .get(format!("http://{}/api/tags", self.0))
-            .timeout(QUICK)
+    fn url(&self, path: &str) -> String {
+        match &self.0 {
+            At::Ollama(address) => format!("http://{address}{path}"),
+            // Only a name in the request: the socket is where it goes.
+            At::Llama(_) => format!("http://localhost{path}"),
+        }
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> std::result::Result<T, Failed> {
+        let patience = match self.0 {
+            At::Ollama(_) => QUICK,
+            At::Llama(_) => WAKES,
+        };
+        let answer = self
+            .http()?
+            .get(self.url(path))
+            .timeout(patience)
             .send()
             .await?;
         if !answer.status().is_success() {
             return Err(Failed);
         }
-        Ok(answer.json::<Tags>().await?.models)
+        Ok(answer.json().await?)
+    }
+
+    async fn tags(&self) -> std::result::Result<Vec<Tag>, Failed> {
+        match self.0 {
+            At::Ollama(_) => Ok(self.get::<Tags>("/api/tags").await?.models),
+            // An error while it loads the model.
+            At::Llama(_) => {
+                let models = self.get::<Loaded>("/v1/models").await?.data;
+                let local = |m: LoadedModel| Tag {
+                    name: m.id,
+                    size: MIN_MODEL_BYTES,
+                    remote_model: String::new(),
+                    remote_host: String::new(),
+                    capabilities: Vec::new(),
+                };
+                Ok(models.into_iter().map(local).collect())
+            }
+        }
+    }
+
+    /// The question in the words of this server, and where it goes.
+    fn question(
+        &self,
+        model: &str,
+        messages: &Value,
+        format: &Value,
+        most: usize,
+    ) -> (&'static str, Value) {
+        match self.0 {
+            At::Ollama(_) => (
+                "/api/chat",
+                json!({
+                    "model": model,
+                    "messages": messages,
+                    "stream": false,
+                    "think": false,
+                    "format": format,
+                    "options": { "temperature": 0, "num_ctx": CONTEXT, "num_predict": most },
+                    // Rather no answer than one to a part of the text.
+                    "truncate": false,
+                }),
+            ),
+            // It refuses a text that is too long.
+            At::Llama(_) => (
+                "/v1/chat/completions",
+                json!({
+                    "messages": messages,
+                    "temperature": 0,
+                    "max_tokens": most,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": { "name": "answer", "schema": format },
+                    },
+                }),
+            ),
+        }
+    }
+
+    /// The text of an answer, and why it ended.
+    async fn answer(
+        &self,
+        answer: reqwest::Response,
+    ) -> std::result::Result<(String, String), Failed> {
+        Ok(match self.0 {
+            At::Ollama(_) => {
+                let answer: Answer = answer.json().await?;
+                (answer.message.content, answer.done_reason)
+            }
+            At::Llama(_) => {
+                let answer: Choices = answer.json().await?;
+                let choice = answer.choices.into_iter().next().ok_or(Failed)?;
+                (choice.message.content, choice.finish_reason)
+            }
+        })
     }
 }
 
@@ -284,7 +422,7 @@ impl LocalModel {
     }
 
     async fn is_here(&self) -> std::result::Result<bool, Failed> {
-        let tags = self.server.ok_or(Failed)?.tags().await?;
+        let tags = self.server.as_ref().ok_or(Failed)?.tags().await?;
         Ok(tags.iter().any(|t| t.name == self.name && t.is_local()))
     }
 
@@ -438,7 +576,7 @@ impl LocalModel {
         most: usize,
     ) -> std::result::Result<Map<String, Value>, Failed> {
         // Each time: the name could stand for a model in the cloud by now.
-        let server = self.server.ok_or(Failed)?;
+        let server = self.server.as_ref().ok_or(Failed)?;
         if !self.is_here().await? {
             return Err(Failed);
         }
@@ -446,21 +584,15 @@ impl LocalModel {
             .iter()
             .map(|k| (k.clone(), json!({ "type": "string" })))
             .collect();
-        let body = json!({
-            "model": self.name,
-            "messages": [
-                { "role": "system", "content": instructions },
-                { "role": "user", "content": question },
-            ],
-            "stream": false,
-            "think": false,
-            "format": { "type": "object", "properties": fields, "required": keys },
-            "options": { "temperature": 0, "num_ctx": CONTEXT, "num_predict": most },
-            // Rather no answer than one to a part of the text.
-            "truncate": false,
-        });
-        let answer = Server::http()?
-            .post(format!("http://{}/api/chat", server.0))
+        let messages = json!([
+            { "role": "system", "content": instructions },
+            { "role": "user", "content": question },
+        ]);
+        let format = json!({ "type": "object", "properties": fields, "required": keys });
+        let (path, body) = server.question(&self.name, &messages, &format, most);
+        let answer = server
+            .http()?
+            .post(server.url(path))
             .timeout(SLOW)
             .json(&body)
             .send()
@@ -468,11 +600,11 @@ impl LocalModel {
         if !answer.status().is_success() {
             return Err(Failed);
         }
-        let answer: Answer = answer.json().await?;
-        if answer.done_reason == "length" {
+        let (text, reason) = server.answer(answer).await?;
+        if reason == "length" {
             return Err(Failed);
         }
-        serde_json::from_str(&answer.message.content).map_err(|_| Failed)
+        serde_json::from_str(&text).map_err(|_| Failed)
     }
 }
 

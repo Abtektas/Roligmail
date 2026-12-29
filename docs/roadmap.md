@@ -12,7 +12,7 @@ Design: [2026-12-10-gmail-client-design.md](2026-12-10-gmail-client-design.md). 
 | F3b Gmail drafts | Syncing drafts with Gmail Drafts, pasted inline images | A draft started on the phone can be edited in Roligmail | [design](f3b-gmail-drafts.md), acceptance open | 1 week |
 | F4 Daily use | Notifications, tray, autostart, diagnostics screen, polish | Gmail web stays closed for 1 week | separate plan | 2 weeks |
 | F5 MCP | `apps/mcp`, read-only tools | Claude can search and read mail | separate plan | 1 week |
-| F6 Local LLM | `core::ai`, summaries, classification, embedding search | The UI never waits for the LLM | [note](f6-local-llm.md); on Linux [with Ollama](f6-local-llm.md#linux-translation-and-summaries), with translation | 2 weeks |
+| F6 Local LLM | `core::ai`, summaries, classification, embedding search | The UI never waits for the LLM | [note](f6-local-llm.md); on Linux [with llama.cpp or Ollama](f6-local-llm.md#linux-translation-and-summaries), with translation | 2 weeks |
 | F7 Multiple accounts | Per-account sync, unified inbox | Two real accounts in daily use side by side | [plan](f7-accounts.md) | 1–2 weeks |
 
 Hardening before F3 (2026-12-14): plan, results.
@@ -27,7 +27,6 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 
 | What | Where to read on |
 |---|---|
-| A model inside Roligmail, so that Linux needs no Ollama (1.4 GB) for translations and summaries | [F6](f6-local-llm.md#option-b-a-model-inside-roligmail) |
 | Measuring the summaries again with new mails; 0.1.0 went out without it | [F6](f6-local-llm.md#first-version-on-the-mac) |
 | Sorting mail into categories and search by meaning, with a local model. Models were measured; nothing is built | [Design §13](2026-12-10-gmail-client-design.md#13-extension-points-built-today-used-later) |
 | Removing Roligmail's own old draft versions from Gmail's Trash. Test T6 has to pass first | [F3b §10](f3b-gmail-drafts.md#10-what-is-left) |

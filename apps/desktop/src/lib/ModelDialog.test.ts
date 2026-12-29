@@ -16,12 +16,12 @@ const text = strings.model;
 const offer: ModelOffer = {
   ask: true,
   models: [
-    { name: 'gemma4:e2b', bytes: 4.6e9, needs: 5.8e9 },
-    { name: 'gemma4:e4b', bytes: 6.6e9, needs: 7.8e9 },
+    { name: 'gemma4:e2b', bytes: 3.5e9, needs: 4.7e9 },
+    { name: 'gemma4:e4b', bytes: 5.5e9, needs: 7.8e9 },
   ],
-  program: { version: '0.33.3', bytes: 1.4e9 },
+  program: { version: 'b13805', bytes: 3.3e7 },
   own: true,
-  folder: '/home/me/ollama',
+  folder: '/home/me/llama',
   freeBytes: 7e9,
   memoryBytes: 16e9,
   outdated: false,
@@ -77,7 +77,7 @@ async function open(change: Partial<ModelOffer> = {}) {
 test('it_says_what_comes_and_a_no_is_kept', async () => {
   await open();
   const said = shown()!.textContent;
-  for (const part of ['Gemma 4 E2B', '4.6 GB', 'Ollama 0.33.3', '6.0 GB in all', '/home/me/ollama', '7.0 GB free', 'this computer has 16.0 GB']) {
+  for (const part of ['Gemma 4 E2B', '3.5 GB', 'llama.cpp b13805', '33 MB', '3.5 GB in all', '/home/me/llama', '7.0 GB free', 'this computer has 16.0 GB']) {
     expect(said).toContain(part);
   }
   await click(text.no);

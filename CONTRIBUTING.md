@@ -18,7 +18,7 @@ Open an issue before a larger change, so that nobody does the work twice.
 ## Requirements
 
 - macOS or Linux. CI runs the Rust checks on both. Translation and summaries
-  come from macOS, and on Linux from [Ollama](docs/f6-local-llm.md#linux-translation-and-summaries);
+  come from macOS, and on Linux from [llama.cpp or Ollama](docs/f6-local-llm.md#linux-translation-and-summaries);
   the tests use a made-up server.
 - Rust, current stable, with `rustfmt` and `clippy`.
 - On macOS: Xcode 26 or later, or its Command Line Tools: `crates/apple-bridge` compiles

@@ -73,10 +73,14 @@ fn links(html: &str) -> usize {
 }
 
 #[test]
-#[ignore = "needs Ollama and ROLIGMAIL_MODEL"]
+#[ignore = "needs a model, named in ROLIGMAIL_MODEL"]
 fn writes_what_can_be_read() {
     let name = std::env::var("ROLIGMAIL_MODEL").expect("ROLIGMAIL_MODEL");
-    let model = LocalModel::new(Server::new(DEFAULT_ADDRESS).unwrap(), name);
+    let server = match std::env::var_os("ROLIGMAIL_SOCKET") {
+        Some(socket) => Server::llama(socket.as_ref()),
+        None => Server::new(DEFAULT_ADDRESS).unwrap(),
+    };
+    let model = LocalModel::new(server, name);
     assert!(model.is_ready());
     let cancel = Cancel::new();
     let opts = RenderOpts {

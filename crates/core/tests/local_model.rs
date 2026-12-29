@@ -1,9 +1,9 @@
-//! Translations and summaries by a made-up Ollama server.
+//! Translations and summaries by a made-up server.
 
 use roligmail_core::CoreError;
 use roligmail_core::ai::Provider;
+use roligmail_core::llama::MODELS;
 use roligmail_core::local_model::{LocalModel, Server};
-use roligmail_core::ollama::MODELS;
 use roligmail_core::summary::{Model, Request};
 use roligmail_core::translate::{Availability, Cancel, Outcome, Stopped};
 use serde_json::{Value, json};
@@ -139,7 +139,8 @@ async fn without_a_server_there_is_nothing_to_offer() {
     let nobody = format!("http://{}", free.local_addr().unwrap());
     drop(free);
     let nobody = Server::new(&nobody).unwrap();
-    assert_eq!(blocking(move || nobody.models()).await, None);
+    let asked = nobody.clone();
+    assert_eq!(blocking(move || asked.models()).await, None);
     let provider = Provider::Local(LocalModel::new(nobody, "a"));
     assert_eq!(look(provider).await, (Model::Unsupported, gone, false));
 }
@@ -265,7 +266,7 @@ async fn a_model_is_pulled_with_its_progress() {
         let at = Server::new(&server.uri()).unwrap();
         blocking(move || {
             let seen = std::sync::Mutex::new(Vec::new());
-            let done = at.pull(offered, &Cancel::new(), |n| seen.lock().unwrap().push(n));
+            let done = at.pull(&offered, &Cancel::new(), |n| seen.lock().unwrap().push(n));
             (done, seen.into_inner().unwrap())
         })
     };
@@ -300,4 +301,77 @@ async fn a_model_whose_server_does_not_run_is_not_ready() {
         (model.is_ready(), answer.is_err())
     });
     assert_eq!(ready.await, (false, true));
+}
+
+/// Speaks as llama.cpp does, and returns what it was asked.
+#[tokio::test]
+async fn llama_cpp_is_asked_through_its_socket() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("s.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let (asked, bodies) = std::sync::mpsc::channel::<Value>();
+    std::thread::spawn(move || {
+        for (i, stream) in listener.incoming().enumerate() {
+            let mut stream = BufReader::new(stream.unwrap());
+            let (mut head, mut length) = (String::new(), 0);
+            loop {
+                let mut line = String::new();
+                stream.read_line(&mut line).unwrap();
+                if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+                head += &line;
+            }
+            let mut body = vec![0; length];
+            stream.read_exact(&mut body).unwrap();
+            let (status, answer) = if head.starts_with("GET /v1/models ") {
+                // It loads the model at first.
+                let loading = json!({ "error": { "message": "Loading model", "code": 503 } });
+                let loaded = json!({ "data": [{ "id": "a" }] });
+                if i == 0 {
+                    (503, loading)
+                } else {
+                    (200, loaded)
+                }
+            } else {
+                assert!(head.starts_with("POST /v1/chat/completions "), "{head}");
+                asked.send(serde_json::from_slice(&body).unwrap()).unwrap();
+                let content = json!({ "sender": "Ann", "summary": "The roof." }).to_string();
+                let message = json!({ "role": "assistant", "content": content });
+                let reason = if i < 5 { "stop" } else { "length" };
+                (
+                    200,
+                    json!({ "choices": [{ "message": message, "finish_reason": reason }] }),
+                )
+            };
+            let answer = answer.to_string();
+            let head = format!(
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n\
+                 content-length: {}\r\nconnection: close\r\n\r\n",
+                answer.len()
+            );
+            let stream = stream.get_mut();
+            stream.write_all((head + &answer).as_bytes()).unwrap();
+        }
+    });
+    blocking(move || {
+        let server = Server::llama(&socket);
+        assert!(!server.answers());
+        assert!(server.answers());
+        assert!(!LocalModel::new(server.clone(), "b").is_ready());
+        let model = LocalModel::new(server, "a");
+        let summary = || model.summarize(&a_request(), &Cancel::new());
+        assert_eq!(summary().unwrap(), Outcome::Done("The roof.".into()));
+        // Cut off.
+        assert!(summary().is_err());
+    })
+    .await;
+    let body = bodies.recv().unwrap();
+    assert_eq!(body["messages"][1]["content"], a_request().mail);
+    let schema = &body["response_format"]["json_schema"]["schema"];
+    assert_eq!(schema["required"], json!(["sender", "summary"]));
 }
