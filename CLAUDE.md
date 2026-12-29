@@ -1,6 +1,6 @@
 # Working on Roligmail with Claude
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) (build, checks, pull requests), the Status section of [README.md](README.md) (tested, not tested, missing, known problems) and the [roadmap](docs/roadmap.md). [Several accounts](docs/f7-accounts.md) are built, but not yet tried with a second real one. On Linux, [translations and summaries](docs/f6-local-llm.md#linux-translation-and-summaries) come from Ollama.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) (build, checks, pull requests), the Status section of [README.md](README.md) (tested, not tested, missing, known problems) and the [roadmap](docs/roadmap.md). [Several accounts](docs/f7-accounts.md) are built, but not yet tried with a second real one. On Linux, [translations and summaries](docs/f6-local-llm.md#linux-translation-and-summaries) come from llama.cpp, or from an Ollama of the user.
 
 ## Rules
 

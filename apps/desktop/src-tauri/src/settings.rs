@@ -77,7 +77,7 @@ pub struct ModelChoice {
     pub address: String,
     /// `None`: no translations and summaries.
     pub name: Option<String>,
-    /// It is of the Ollama that Roligmail installed, and not of the one at
+    /// Roligmail installed it and runs it; it is not of the Ollama at
     /// `address`.
     pub own: bool,
 }

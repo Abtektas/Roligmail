@@ -7,7 +7,7 @@
     "shortDescription": "Mail client for Gmail and Microsoft 365",
     "linux": {
       "deb": {
-        "recommends": ["opensc"]
+        "recommends": ["opensc", "libgomp1", "libssl3t64 | libssl3", "libvulkan1"]
       }
     }
   }

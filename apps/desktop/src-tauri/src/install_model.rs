@@ -1,6 +1,6 @@
 //! Installs a language model after the user agreed: the window asks once, and
 //! Settings offers it later. Where an Ollama of the user answers, it gets the
-//! model; else Roligmail installs one of its own first.
+//! model; else Roligmail installs llama.cpp and the model for itself.
 //!
 //! Only on Linux: a Mac has a model of its own.
 
@@ -10,8 +10,8 @@ use crate::preferences;
 use crate::settings::{ModelChoice, SettingsFile};
 use crate::state::AppState;
 use crate::translation;
+use roligmail_core::llama::{self, InstallError, MODELS, Offered};
 use roligmail_core::lock::private_dir;
-use roligmail_core::ollama::{self, InstallError, MODELS, Offered};
 use roligmail_core::summary::{self, Outcome};
 use roligmail_core::translate::Cancel;
 use serde::Serialize;
@@ -23,7 +23,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// In the data folder. The program and the models; nothing of a mail.
-const FOLDER: &str = "ollama";
+const FOLDER: &str = "llama";
 /// Free space that stays after an installation.
 const SPARE: u64 = 1_000_000_000;
 /// The window hears of the progress at most this often.
@@ -61,13 +61,13 @@ pub fn folder(app: &AppHandle) -> PathBuf {
 /// Starts the model that Roligmail installed, if the user has one.
 pub fn start(app: &AppHandle) {
     let choice = app.state::<SettingsFile>().get().local_model;
-    if cfg!(target_os = "linux") && choice.own {
-        app.state::<Engine>().start(&folder(app));
+    if let (true, Some(name)) = (cfg!(target_os = "linux") && choice.own, choice.name) {
+        app.state::<Engine>().start(&folder(app), &name);
         // So that the first mail knows that there will be a summary.
         std::thread::spawn({
             let app = app.clone();
             move || {
-                app.state::<Engine>().wait();
+                app.state::<Engine>().wait(&Cancel::new());
                 app.state::<SettingsFile>().get().provider().model();
             }
         });
@@ -110,14 +110,7 @@ struct ProgramInfo {
 
 /// Whether an Ollama of the user answers.
 fn users_own(choice: &ModelChoice) -> bool {
-    !choice.own && choice.server().is_some_and(|s| s.models().is_some())
-}
-
-/// Bytes that must be free for `model`; the archive of the program is deleted
-/// before the model comes.
-fn needs(model: Offered, program: Option<ollama::Space>) -> u64 {
-    let (first, stays) = program.map_or((0, 0), |p| (p.while_installing, p.stays));
-    first.max(stays + model.bytes) + SPARE
+    !choice.own && choice.server().is_some_and(|s| s.answers())
 }
 
 /// `None`: there is nothing to install on this computer.
@@ -127,26 +120,29 @@ pub async fn model_offer(app: AppHandle) -> CmdResult<Option<Offer>> {
 }
 
 fn offer(app: &AppHandle) -> Option<Offer> {
-    let program = ollama::program_bytes()?;
+    let program = llama::program_bytes()?;
     let settings = app.state::<SettingsFile>().get();
     let choice = &settings.local_model;
     let dir = folder(app);
-    let current = ollama::is_current(&dir);
+    let current = llama::is_current(&dir);
     let own = !users_own(choice);
-    let wanted = own && !current;
-    let space = wanted.then(|| ollama::program_space(has_nvidia()));
+    let offered = |m: &Offered| {
+        let (bytes, missing) = if own {
+            (m.bytes(), llama::missing(&dir, m))
+        } else {
+            (m.ollama_bytes, m.ollama_bytes)
+        };
+        OfferedModel {
+            name: m.name,
+            bytes,
+            needs: missing + SPARE,
+        }
+    };
     Some(Offer {
         ask: !settings.model_asked && choice.name.is_none(),
-        models: MODELS
-            .iter()
-            .map(|m| OfferedModel {
-                name: m.name,
-                bytes: m.bytes,
-                needs: needs(*m, space),
-            })
-            .collect(),
-        program: wanted.then_some(ProgramInfo {
-            version: ollama::VERSION,
+        models: MODELS.iter().map(offered).collect(),
+        program: (own && !current).then_some(ProgramInfo {
+            version: llama::VERSION,
             bytes: program,
         }),
         own,
@@ -155,10 +151,6 @@ fn offer(app: &AppHandle) -> Option<Offer> {
         memory_bytes: memory_bytes().unwrap_or(0),
         outdated: choice.own && !current,
     })
-}
-
-fn has_nvidia() -> bool {
-    Path::new("/proc/driver/nvidia/version").exists()
 }
 
 /// Of the disk that holds `dir`, or will.
@@ -193,9 +185,9 @@ pub fn decline_model(settings: State<'_, SettingsFile>) -> CmdResult<()> {
 #[serde(rename_all = "camelCase")]
 enum Step {
     Program,
-    /// Unpacks and starts it.
-    Start,
     Model,
+    /// The first start reads the whole model.
+    Start,
 }
 
 /// Installs `name` and chooses it. Sends `model-progress`. `false`: the user
@@ -210,7 +202,7 @@ pub async fn install_model(app: AppHandle, name: String) -> CmdResult<bool> {
         // Also when it fails: Settings has it from now on.
         let _ = decline_model(app.state());
         let before = app.state::<SettingsFile>().get().local_model;
-        match install(&app, model, &before, &cancel) {
+        match install(&app, &model, &before, &cancel) {
             Ok(choice) => {
                 let change = preferences::Change {
                     local_model: Some(choice),
@@ -242,7 +234,7 @@ pub async fn install_model(app: AppHandle, name: String) -> CmdResult<bool> {
 
 fn install(
     app: &AppHandle,
-    model: Offered,
+    model: &Offered,
     before: &ModelChoice,
     cancel: &Cancel,
 ) -> Result<ModelChoice, InstallError> {
@@ -261,41 +253,32 @@ fn install(
             }
         }
     };
-    let dir = folder(app);
     let own = !users_own(before);
-    let server = if own {
-        let engine = app.state::<Engine>();
-        if !ollama::is_current(&dir) {
-            private_dir(&dir)?;
-            let nvidia = has_nvidia();
-            if free_bytes(&dir).is_some_and(|b| b < ollama::program_space(nvidia).while_installing)
-            {
-                return Err(InstallError::Space);
-            }
-            let bytes = ollama::program_bytes().ok_or(InstallError::NoProgram)?;
-            let progress = told(Step::Program, bytes);
-            ollama::install(&dir, nvidia, cancel, |done| {
-                progress(done);
-                if done >= bytes {
-                    tell(Step::Start, 0, 0);
-                }
-            })?;
-            engine.stop();
-            ollama::clean_up(&dir);
-        }
-        tell(Step::Start, 0, 0);
-        engine.start(&dir);
-        engine.wait().ok_or(InstallError::NotStarted)?
-    } else {
-        before.server().ok_or(InstallError::NotStarted)?
-    };
-    let there = server.models().unwrap_or_default();
-    if !there.iter().any(|m| m.name == model.name) {
-        // Another Ollama can keep its models on another disk.
-        if own && free_bytes(&dir).is_some_and(|b| b < model.bytes) {
+    if own {
+        let dir = folder(app);
+        private_dir(&dir)?;
+        if free_bytes(&dir).is_some_and(|b| b < llama::missing(&dir, model)) {
             return Err(InstallError::Space);
         }
-        server.pull(model, cancel, told(Step::Model, model.bytes))?;
+        if !llama::is_current(&dir) {
+            let bytes = llama::program_bytes().ok_or(InstallError::NoProgram)?;
+            llama::install(&dir, cancel, told(Step::Program, bytes))?;
+        }
+        llama::install_model(&dir, model, cancel, told(Step::Model, model.bytes()))?;
+        tell(Step::Start, 0, 0);
+        let engine = app.state::<Engine>();
+        engine.stop();
+        llama::clean_up(&dir);
+        engine.start(&dir, model.name);
+        if engine.wait(cancel).is_none() && !cancel.is_cancelled() {
+            return Err(InstallError::NotStarted);
+        }
+    } else {
+        let server = before.server().ok_or(InstallError::NotStarted)?;
+        let there = server.models().unwrap_or_default();
+        if !there.iter().any(|m| m.name == model.name) {
+            server.pull(model, cancel, told(Step::Model, model.ollama_bytes))?;
+        }
     }
     if cancel.is_cancelled() {
         return Err(InstallError::Cancelled);
@@ -388,7 +371,7 @@ pub async fn try_model(app: AppHandle) -> CmdResult<Option<Trial>> {
         let settings = app.state::<SettingsFile>().get();
         if settings.local_model.own {
             // It may still start.
-            app.state::<Engine>().wait();
+            app.state::<Engine>().wait(&cancel);
         }
         trial(
             &settings.provider(),
@@ -460,18 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn the_space_covers_the_larger_download() {
-        let [model, _] = MODELS;
-        assert_eq!(needs(model, None), model.bytes + SPARE);
-        let program = |while_installing, stays| {
-            Some(ollama::Space {
-                while_installing,
-                stays,
-            })
-        };
-        assert_eq!(needs(model, program(3, 2)), model.bytes + 2 + SPARE);
-        assert_eq!(needs(model, program(9 << 30, 2)), (9 << 30) + SPARE);
-        // The folder does not exist yet.
+    fn free_space_is_known_before_the_folder_exists() {
         assert!(free_bytes(Path::new("/tmp/not/there")).unwrap() > 0);
     }
 

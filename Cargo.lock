@@ -3881,6 +3881,7 @@ dependencies = [
  "cbc",
  "cryptoki",
  "des",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "html2text",

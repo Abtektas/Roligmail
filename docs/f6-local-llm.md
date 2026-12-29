@@ -1,6 +1,6 @@
 # F6: local mail summaries (feature note)
 
-Status: requested on 2026-12-22. **On the Mac: written on 2026-12-23** with Apple's own model (option A), see [the first version](#first-version-on-the-mac). **On Linux: written on 2026-12-29** with Ollama (option D), together with translation: see [Linux: translation and summaries](#linux-translation-and-summaries). On Windows, for which there is no Roligmail yet, a small model inside Roligmail (option B), optional and chosen at installation; which model is decided by measurement. Background and the first model evaluation: [design §13](2026-12-10-gmail-client-design.md).
+Status: requested on 2026-12-22. **On the Mac: written on 2026-12-23** with Apple's own model (option A), see [the first version](#first-version-on-the-mac). **On Linux: written on 2026-12-29** with a model in llama.cpp or in the user's own Ollama, together with translation: see [Linux: translation and summaries](#linux-translation-and-summaries). On Windows, for which there is no Roligmail yet, a small model inside Roligmail (option B), optional and chosen at installation; which model is decided by measurement. Background and the first model evaluation: [design §13](2026-12-10-gmail-client-design.md).
 
 ## Request
 
@@ -83,40 +83,56 @@ The figures for B and D are from the evaluation of 2026-12-17, which ran both mo
 3. **Then decide on B for the Mac.** Only if Apple's model misses the gate or too many Macs lack it. The model file is downloaded on request and is not part of the app bundle.
 4. **C only as an experiment,** if B turns out too heavy. Llama.cpp and the summary table from the earlier steps can be reused.
 
-D is what Linux uses now. It is not offered on the Mac.
+On Linux, B runs in a server beside Roligmail, and D is there for who has Ollama already. Neither is offered on the Mac.
 
 ## Linux: translation and summaries
 
-Written on 2026-12-29 with **option D**: Ollama, which runs a model on the same computer. Roligmail offers to install it with a model; it is off until the user agrees or chooses a model of their own Ollama. Option B, [below](#option-b-a-model-inside-roligmail), needs no other program and can follow behind the same interface.
+Written on 2026-12-29. A model runs on the same computer: in the llama.cpp that Roligmail installs with it when the user agrees, or in an Ollama of the user. It is off until then.
 
-**Where:** `core/src/ai.rs` (macOS or a local model), `local_model.rs` (the client), `language.rs` (the language of a mail), `src-tauri/src/settings.rs` (`ModelChoice`), `LocalModel.svelte`. The installation: `core/src/ollama.rs` (the program), `Server::pull` (the model), `src-tauri/src/install_model.rs` (the commands and the test), `engine.rs` (runs the program), `ModelDialog.svelte`.
+**Where:** `core/src/ai.rs` (macOS or a local model), `local_model.rs` (the client for both servers), `language.rs` (the language of a mail), `src-tauri/src/settings.rs` (`ModelChoice`), `LocalModel.svelte`. The installation: `core/src/llama.rs` (the program and the model), `Server::pull` (a model for the user's Ollama), `src-tauri/src/install_model.rs` (the commands and the test), `engine.rs` (runs the program), `ModelDialog.svelte`.
 
 ### Installing the model
 
 - **Optional.** Roligmail asks once, after the first sign-in, and names the model, the program, the size of the download, the place, the free space and the memory. A no is kept; Settings offers it later, with a test and a way to delete it.
 - **Where an Ollama of the user answers,** it gets the model, and nothing else is installed. It keeps the model when Roligmail is removed.
-- **Else Roligmail gets Ollama itself:** the archive of a fixed version from its releases on GitHub. The version and the SHA-256 for each processor are in the code, and nothing is unpacked before the sum is right. To take a newer version, change them together from `sha256sum.txt` of that release; Settings then shows "Update". The installer script of Ollama is not used: it needs an administrator and sets up a service.
-- All of it goes into `ollama` in the data folder. The libraries for NVIDIA (2 GB) are left out without such a card. Deleting the model deletes the folder.
-- The program runs while Roligmail runs, on a free port of 127.0.0.1, with its cloud turned off and without a log. It ends with Roligmail, also after a crash. Ollama has no password, so other programs of this computer can ask it too; they get no mail from it.
-- The files of a model are checked by Ollama against the list of its library, which Roligmail does not check itself.
+- **Else Roligmail gets llama.cpp and the file of the model.** The program is the build with Vulkan from the releases on GitHub (33 MB); of the archive only the server and its libraries are unpacked. The model comes from Ollama's library, whose files are asked for by their SHA-256, without the parts for pictures and sound. The version, the sums and the sizes of all files are in the code, and nothing is used before its sum is right. To take a newer version, change them together and run the measurement below; Settings then shows "Update".
+- All of it goes into `llama` in the data folder. Deleting the model deletes the folder.
+- The program runs while Roligmail runs and ends with it, also after a crash. It listens at a socket in the runtime folder of the user (`XDG_RUNTIME_DIR`) and at no port, so no web page and no other user can ask it. It writes no log and works with low priority.
+- After a minute without a mail it frees the model and the text of the last one. The next mail loads it again, which took about 2 s here.
+- If it ends with the graphics card in use, it is started again without. If it does not start then either, it is left alone until the next start of Roligmail.
 - A broken download goes on where it stopped. A cancel deletes what came.
-- Gemma 4 E2B took 5.3 GB of memory while it worked, and Ollama without work 35 MB.
+
+**Why not Ollama?** The first version, of the same day, installed Ollama. It needed 6 GB instead of 3.5 GB and took 598 s instead of 219 s for the 9 mails below. It was in no release; who ran a build of it can delete the folder `ollama` in the data folder.
 
 ### Decisions
 
-- **Only this computer.** The address must be a loopback one; `localhost` is not looked up, no proxy is used and no redirect followed. The core checks this, not only the window.
+- **Only this computer.** The address of an Ollama must be a loopback one; `localhost` is not looked up, no proxy is used and no redirect followed. The core checks this, not only the window.
 - **No model in the cloud.** Ollama lists such models beside the local ones. They are recognised by `remote_model`, `remote_host`, their name and their tiny size, and are left out. Each request looks again before it sends a text.
 - Without a server or the model, a mail shows neither a card nor a bar, and no error.
 - Each text of a translation has a key of its own in a JSON object, and the format is forced on the model, so none is lost or changes its place. If an answer is still of no use, the texts go one by one.
 - A model that thinks first is told not to. The temperature is 0.
-- Closing the mail ends the connection, and Ollama then stops.
+- Closing the mail ends the connection, and the server then stops.
 - Kept texts carry a number made from the name of the model, so another model makes them again. An update of a model under the same name does not.
 - The language comes from `whatlang`, with a list of words to tell Norwegian from Danish, which it confused. In pieces of 120 letters from Universal Dependencies, 383 of 500 Norwegian ones were found and none was taken for Danish; the others got no answer. `lingua` found more but took Catalan, Romanian and Icelandic for other languages, and adds about 100 MB.
 - The script that finds the visible text (`render/frame.js`) was run in WebKitGTK 2.52. One way to hide text got through there, a small `zoom`; it is closed now.
 
 ### Models tried on Linux
 
-On 2026-12-29, with Ollama 0.33.3 on 4 processor cores without a graphics card: 9 made-up mails, 3 in each of English, Norwegian and Turkish, one summary and one translation of each. Claude read the results and knew which model wrote them, so this is a first look and not the evaluation used for Apple's model.
+On 2026-12-29, on 4 processor cores without a graphics card: 9 made-up mails, 3 in each of English, Norwegian and Turkish, one summary and one translation of each. Claude read the results and knew which model wrote them, so this is a first look and not the evaluation used for Apple's model.
+
+With llama.cpp b13805:
+
+| Model | Download | Memory at work, asleep | Summary | Translation | What was wrong |
+|---|---|---|---|---|---|
+| Qwen 3.5 0.8B | 0.8 GB | 1.9 GB, 0.9 GB | 3 to 7 s | 7 to 10 s | Not usable: 4 of 9 mails were left in their language, one got no translation after 60 s, one summary said 14 days instead of 7 |
+| Qwen 3.5 2B | 2.0 GB | 3.0 GB, 0.9 GB | 6 to 11 s | 13 to 25 s | One mail not translated, wrong weekdays and months, “200 %” for 200 kroner |
+| Granite 4.2 3B | 2.2 GB | 4.9 GB, 0.5 GB | 8 to 23 s | 21 to 45 s | One mail not translated, one in broken Turkish, wrong weekdays |
+| **Gemma 4 E2B** | 3.5 GB | 4.4 GB, 0.16 GB | 7 to 9 s | 12 to 23 s | Small slips in translations, as with Ollama |
+| Gemma 4 E4B | 5.5 GB | 7.3 GB, 0.15 GB | 11 to 19 s | 24 to 38 s | The best; small slips only |
+
+The Gemma models ran with the settings of Roligmail, the others with the defaults of llama.cpp, once each. The file of Ministral 3 3B did not load.
+
+Before that, with Ollama 0.33.3:
 
 | Model | Download | Summary | Translation | What was wrong |
 |---|---|---|---|---|
@@ -125,18 +141,18 @@ On 2026-12-29, with Ollama 0.33.3 on 4 processor cores without a graphics card: 
 | **Gemma 4 E2B** | 4.6 GB | 18 to 36 s | 30 to 54 s | Small slips in translations; one summary mixed up who needs help, one wrote “five,200 kroner” |
 | Gemma 4 E4B | 6.6 GB | 24 to 55 s | 45 to 81 s | The best; small slips only |
 
-- **Recommended: `gemma4:e2b`.** It took about 30 % less time than E4B for nearly the same result. E4B is the better choice on a fast computer. The settings offer every local model that Ollama has.
-- The two Gemma 4 models and Gemma 3 4B translated the instruction like any other text. All four kept every link; where a model loses the marks of a link, it is listed below its text.
-- The same slip came from the three larger models: a Turkish “we brought your parcel to your address, but nobody was home” became “we delivered your parcel”. The original of a translated mail is one click away.
-- Not measured: a graphics card, other families of models, and real mail.
+- **Recommended: `gemma4:e2b`.** It takes about half the time of E4B, and less memory, for nearly the same result. E4B is the better choice on a fast computer. The settings offer every local model that Ollama has.
+- The Gemma models from 3 4B up translated the instruction like any other text. Every link was kept; where a model loses the marks of a link, it is listed below its text.
+- The same slip came from Gemma 3 4B and both Gemma 4 models, with either server: a Turkish “we brought your parcel to your address, but nobody was home” became “we delivered your parcel”. The original of a translated mail is one click away.
+- Not measured: a graphics card, EuroLLM, and real mail.
 
-`ROLIGMAIL_MODEL=gemma4:e2b cargo test -p roligmail-core --test local_model_live -- --ignored --nocapture` writes the texts and times for any model.
+`ROLIGMAIL_MODEL=gemma4:e2b cargo test -p roligmail-core --test local_model_live -- --ignored --nocapture` writes the texts and times for any model of an Ollama. With `ROLIGMAIL_SOCKET` it asks the llama.cpp at that socket; its `--alias` is the name of the model. `engine.rs` has the other arguments.
 
 ## Option B: a model inside Roligmail
 
-For Windows, and for Linux as a later step. Windows first needs a version of Roligmail itself.
+For Windows. On Linux the same engine runs since 2026-12-29 as a program beside Roligmail, see [above](#linux-translation-and-summaries). Windows first needs a version of Roligmail itself.
 
-**One engine for both systems** inside Roligmail (llama.cpp, for example through the `llama-cpp-2` crate), with one model and one set of prompts.
+**One engine for both systems:** llama.cpp, with one model and one set of prompts. A program of its own, as on Linux, can crash or run out of memory without Roligmail.
 
 Gemma 4 E2B is large for a feature that only summarises, so smaller models are measured first. All of these are downloads of a Q4 file; sizes, licences and languages are from Hugging Face on 2026-12-22:
 

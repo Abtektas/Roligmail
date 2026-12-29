@@ -74,8 +74,8 @@
   const model = $derived(offer?.models.find((m) => m.name === chosen));
   const total = $derived((model?.bytes ?? 0) + (offer?.program?.bytes ?? 0));
   const space = $derived(!model || !offer || offer.freeBytes >= model.needs);
-  /** The model was seen to use 5.3 GB, and the system needs some too. */
-  const little = $derived(!!offer && offer.memoryBytes > 0 && offer.memoryBytes < 9e9);
+  /** A model was seen to use up to 2 GB more than its file has, and the system needs some too. */
+  const little = $derived(!!offer && !!model && offer.memoryBytes > 0 && offer.memoryBytes < model.bytes + 5.5e9);
 
   function modal(node: HTMLDialogElement) {
     node.showModal();
@@ -138,7 +138,7 @@
         <p class="note">{text.by}</p>
       </fieldset>
       <dl>
-        {@render fact(text.program, offer.program ? text.programNew(offer.program.version, gb(offer.program.bytes)) : text.programThere)}
+        {@render fact(text.program, offer.program ? text.programNew(offer.program.version, gb(offer.program.bytes)) : offer.own ? text.programThere : text.programOllama)}
         {@render fact(text.download, text.downloadNote(gb(total), offer.program ? 'github.com and registry.ollama.ai' : 'registry.ollama.ai'))}
         {@render fact(text.place, offer.own ? text.placeNote(offer.folder, gb(offer.freeBytes)) : text.placeOllama(gb(offer.freeBytes)))}
         {@render fact(text.speed, `${text.speedNote(gb(offer.memoryBytes))}${little ? ` ${text.littleMemory}` : ''}`)}

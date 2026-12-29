@@ -10,7 +10,7 @@ use tauri::async_runtime::spawn_blocking;
 
 #[derive(Default)]
 pub struct Work {
-    /// One at a time: macOS and Ollama do them in turn anyway, and two for the same
+    /// One at a time: macOS and the local model do them in turn anyway, and two for the same
     /// mail would do the same twice.
     turn: tokio::sync::Mutex<()>,
     running: Mutex<Running>,
