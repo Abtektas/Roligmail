@@ -654,6 +654,43 @@ async fn send_goes_out_on_next_pass_after_window() {
 }
 
 #[tokio::test]
+async fn a_scheduled_mail_goes_out_at_its_time_with_that_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = mailbox();
+    let smtp = FakeSmtp::new();
+    let svc = service(&dir, &fake).with_smtp(Arc::new(smtp.clone()));
+    let id = svc.save_draft(hello()).unwrap().id;
+    let now = now();
+    for at in [0, now - 1, now + 60] {
+        assert!(matches!(
+            svc.send_at(id, 1, false, at, None),
+            Err(CoreError::Compose(
+                roligmail_core::compose::mime::ComposeError::TooSoon
+            ))
+        ));
+    }
+    let undoable = svc.send(id, 1, false, 30).unwrap();
+    assert!(svc.scheduled().unwrap().is_empty(), "only the undo window");
+    assert!(svc.cancel_send(undoable).unwrap());
+
+    let at = now + 7 * 86_400;
+    let out = svc.send_at(id, 1, false, at, None).unwrap();
+    let waiting = svc.scheduled().unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!((waiting[0].0.id, waiting[0].1.at), (Some(id), at));
+    assert_eq!(waiting[0].1.id, out);
+    assert!(svc.list_drafts().unwrap().is_empty(), "not a draft now");
+    assert_eq!(svc.send_due(at - 1).await.unwrap(), 0);
+    assert_eq!(svc.send_due(at).await.unwrap(), 1);
+    let sent = smtp.sent().pop().unwrap();
+    let mail = mail_parser::MessageParser::default()
+        .parse(&sent.raw)
+        .unwrap();
+    assert_eq!(mail.date().unwrap().to_timestamp(), at);
+    assert!(svc.scheduled().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn cancel_send_brings_draft_back() {
     let dir = tempfile::tempdir().unwrap();
     let fake = mailbox();

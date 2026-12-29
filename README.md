@@ -29,7 +29,8 @@ so reading, searching and moving between messages never waits on the network.
 - Archive, delete, spam, restore, delete forever, read/unread and stars, with
   undo.
 - Write, reply and forward with formatting, attachments and inline images; undo
-  a send for 5 to 30 seconds. Drafts sync with the mail server.
+  a send for 5 to 30 seconds, or choose the time it goes out (the app has to be
+  running then). Drafts sync with the mail server.
 - S/MIME: signatures are checked, and on Linux encrypted mail is read and
   written with a smart card, over a PKCS#11 library such as the one of OpenSC.
 - Notifications for new mail, a menu bar icon with the unread count, and start
@@ -102,6 +103,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - A star set in Gmail that shows up here.
 - Labels with a real account: adding, removing and creating one, also with letters
   such as ş or å in its name. The tests ran against a made-up server.
+- Sending at a chosen time, with a real account.
 - Sending after a sign-in with an app password.
 - Dropping a file on the composer, and "Sign in again" with a real account.
 - Editing a synced draft on a phone.

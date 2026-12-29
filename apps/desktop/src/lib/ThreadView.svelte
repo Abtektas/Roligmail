@@ -16,7 +16,7 @@
   import ReplyBox from './ReplyBox.svelte';
   import SecurityBar from './SecurityBar.svelte';
   import MessageFrame from './MessageFrame.svelte';
-  import { openSaved } from './composeStore';
+  import { openSaved, unschedule } from './composeStore';
   import { strings } from './strings';
   import { showToast } from './toast';
   import { today } from './today';
@@ -122,8 +122,11 @@
 
   async function edit(m: Message) {
     const draft = await api.draftOfMessage(m.msgid).catch(() => null);
-    if (draft) openSaved(draft);
-    else showToast(strings.draftNotReady, null);
+    if (!draft) return showToast(strings.draftNotReady, null);
+    // It may wait for its time to go out.
+    const rows = await api.listDrafts(draft.account).catch(() => []);
+    const row = rows.find((r) => r.id === draft.id);
+    if (!row || (await unschedule(row))) openSaved(draft);
   }
   const now = $derived(new Date($today));
 

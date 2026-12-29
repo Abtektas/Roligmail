@@ -10,6 +10,7 @@
   import { confirm } from './ConfirmDialog.svelte';
   import { createEditor } from './editor';
   import Icon from './Icon.svelte';
+  import SendLater from './SendLater.svelte';
   import { formatSize } from './format';
   import { linux } from './platform';
   import { CANCELLED, explain, withCard } from './smime';
@@ -29,8 +30,8 @@
   }: {
     draft: DraftDto;
     onClose: () => void;
-    /** Called once the draft is queued, with the outbox id and draft id. */
-    onSent?: (sending: Sending, draftId: Id) => void;
+    /** Called once the draft is queued, with the outbox id, the draft id and the time the user chose. */
+    onSent?: (sending: Sending, draftId: Id, at: number | null) => void;
     /** The quoted original at the end of `draft.html`: kept out of the editor so its HTML goes out unchanged. */
     quote?: string;
     /** The quote can hold text the user did not see: it is open, with a word on it. */
@@ -53,6 +54,7 @@
   let showCc = $state(draft.cc.length > 0 || draft.bcc.length > 0);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let laterOpen = $state(false);
   let linkOpen = $state(false);
   let linkHref = $state('');
   let root = $state<HTMLDivElement>();
@@ -331,7 +333,9 @@
     }
   }
 
-  async function send() {
+  /** Now, or at a time the user chose. */
+  async function send(at: number | null = null) {
+    laterOpen = false;
     if (problem !== null || busy) return;
     busy = true;
     error = null;
@@ -349,8 +353,8 @@
       }
       if (session.draft.id === null) await session.save();
       const id = session.draft.id as Id;
-      const out = await withCard((key) => api.send(id, session.draft.rev, again, key));
-      onSent?.(out, id);
+      const out = await withCard((key) => api.send(id, session.draft.rev, again, key, at));
+      onSent?.(out, id, at);
       leave();
     } catch (e) {
       busy = false;
@@ -587,7 +591,18 @@
   {/if}
 
   <footer>
-    <button class="send" disabled={problem !== null || busy} onclick={send}><Icon name="send" />{strings.send}</button>
+    <button class="send" disabled={problem !== null || busy} onclick={() => send()}><Icon name="send" />{strings.send}</button>
+    <span class="later">
+      <button
+        class="icon"
+        aria-label={strings.sendLater.title}
+        title={strings.sendLater.title}
+        aria-expanded={laterOpen}
+        disabled={problem !== null || busy}
+        onclick={() => (laterOpen = !laterOpen)}><Icon name="clock" /></button
+      >
+      {#if laterOpen}<SendLater onpick={send} onclose={() => (laterOpen = false)} />{/if}
+    </span>
     <button class="icon" aria-label={strings.attach} title={strings.attach} onclick={() => track(pick())}><Icon name="attach" /></button>
     {#if linux || d.sign || d.encrypt}
       <button
@@ -647,6 +662,12 @@
   footer .icon[aria-pressed='true'] {
     background: var(--accbg);
     color: var(--accink);
+  }
+  .later {
+    position: relative;
+  }
+  .later .icon:disabled {
+    opacity: 0.5;
   }
   .quote-acts {
     display: flex;

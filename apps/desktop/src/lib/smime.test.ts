@@ -126,5 +126,5 @@ test('a_mail_to_be_signed_is_sent_with_the_pin', async () => {
   await flush();
   expect(vi.mocked(api.saveDraft).mock.lastCall?.[0]).toMatchObject({ sign: true, encrypt: true });
   await type('1234');
-  expect(send).toHaveBeenLastCalledWith('7', 0, false, { pin: '1234', pad: false });
+  expect(send).toHaveBeenLastCalledWith('7', 0, false, { pin: '1234', pad: false }, null);
 });

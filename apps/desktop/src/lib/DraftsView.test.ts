@@ -28,6 +28,8 @@ const row = (id: string, subject: string, updatedAt: number): DraftSummary => ({
   rev: 1,
   local: false, synced: true,
   syncError: null,
+  sendAt: null,
+  outboxId: null,
 });
 
 afterEach(async () => {
@@ -165,4 +167,52 @@ test('drafts_of_all_accounts_are_in_one_list_and_name_theirs', async () => {
   await fireEvent.click(screen.getByText(strings.discard));
   await flush();
   expect(discard).toHaveBeenCalledWith('2-1', 1);
+});
+
+const scheduled = (): DraftSummary => ({ ...row('1-3', 'party', 50), sendAt: 4_102_444_800, outboxId: '1-9' });
+
+test('a_scheduled_mail_stands_apart_and_is_edited_only_after_a_yes', async () => {
+  vi.spyOn(api, 'listDrafts').mockResolvedValue([scheduled(), row('1-2', 'newer', 200)]);
+  vi.spyOn(api, 'getDraft').mockResolvedValue({ ...emptyDraft(), id: '1-3', subject: 'party' });
+  const cancel = vi.spyOn(api, 'cancelSend').mockResolvedValue(true);
+  render(ConfirmDialog);
+  render(DraftsView);
+  await flush();
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+    strings.sendLater.scheduled,
+    strings.drafts,
+  ]);
+
+  await fireEvent.click(screen.getByText('party'));
+  await flush();
+  await fireEvent.click(screen.getByText(strings.cancel));
+  await flush();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(get(composer)).toBeNull();
+
+  await fireEvent.click(screen.getByText('party'));
+  await flush();
+  await fireEvent.click(screen.getByText(strings.sendLater.edit));
+  await flush();
+  expect(cancel).toHaveBeenCalledWith('1-9');
+  expect(get(composer)?.draft.id).toBe('1-3');
+});
+
+test('a_scheduled_mail_that_went_out_is_neither_opened_nor_discarded', async () => {
+  vi.spyOn(api, 'listDrafts').mockResolvedValue([scheduled()]);
+  vi.spyOn(api, 'cancelSend').mockResolvedValue(false);
+  const discard = vi.spyOn(api, 'discardDraft').mockResolvedValue();
+  render(ConfirmDialog);
+  render(DraftsView);
+  await flush();
+  await fireEvent.click(screen.getByText('party'));
+  await flush();
+  await fireEvent.click(screen.getByText(strings.sendLater.edit));
+  await flush();
+  expect(get(composer)).toBeNull();
+  await fireEvent.click(screen.getByRole('button', { name: strings.discardDraft }));
+  await flush();
+  await fireEvent.click(screen.getByText(strings.discard));
+  await flush();
+  expect(discard).not.toHaveBeenCalled();
 });

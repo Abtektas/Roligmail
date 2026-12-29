@@ -71,13 +71,17 @@ export function namesOf(accounts: Account[]): Names {
   return Object.fromEntries(accounts.map((a) => [a.number, same(a).length > 1 ? a.email : short(a)]));
 }
 
-/** The drafts of `accounts`, newest first. `error`: those of some account could not be read. */
+/** The next to go out first, then the drafts, newest first. */
+const inOrder = (a: DraftSummary, b: DraftSummary) =>
+  (a.sendAt ?? Infinity) - (b.sendAt ?? Infinity) || b.updatedAt - a.updatedAt;
+
+/** The scheduled mails and the drafts of `accounts`, in the order above. `error`: those of some account could not be read. */
 export async function draftsOf(accounts: AccountNo[]): Promise<{ drafts: DraftSummary[] | null; error: string | null }> {
   const read = await Promise.allSettled(accounts.map((a) => api.listDrafts(a)));
   const lists = read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   const failed = read.find((r) => r.status === 'rejected');
   return {
-    drafts: !lists.length ? null : lists.length === 1 ? lists[0] : lists.flat().sort((a, b) => b.updatedAt - a.updatedAt),
+    drafts: !lists.length ? null : lists.length === 1 ? lists[0] : lists.flat().sort(inOrder),
     error: failed ? String(failed.reason) : null,
   };
 }

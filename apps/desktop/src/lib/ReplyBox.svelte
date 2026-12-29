@@ -54,7 +54,7 @@
     /** The mail can hold text that its reader did not see. */
     check?: boolean;
     onclose: () => void;
-    onSent?: (sending: Sending, draftId: Id) => void;
+    onSent?: (sending: Sending, draftId: Id, at: number | null) => void;
   } = $props();
 
   let current = $state<{ draft: DraftDto; quote: string; prefill: AttachmentRef[]; n: number; unsaved: boolean; caret?: number | null } | null>(

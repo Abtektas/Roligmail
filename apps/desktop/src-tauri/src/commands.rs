@@ -769,21 +769,24 @@ pub fn get_draft(state: State<'_, AppState>, id: RowId) -> CmdResult<Option<dto:
     Ok(draft.map(|d| dto::DraftDto::new(id.account, d)))
 }
 
+/// The scheduled mails, the next one first, then the drafts, newest first.
 #[tauri::command]
 pub fn list_drafts(
     state: State<'_, AppState>,
     account: AccountNo,
 ) -> CmdResult<Vec<dto::DraftSummaryDto>> {
     let s = svc(&state, account)?;
-    s.list_drafts()
-        .map_err(err)?
-        .into_iter()
-        .map(|d| {
+    let scheduled = s.scheduled().map_err(err)?.into_iter();
+    let scheduled = scheduled.map(|(d, send)| (d, Some(send)));
+    let drafts = s.list_drafts().map_err(err)?.into_iter().map(|d| (d, None));
+    scheduled
+        .chain(drafts)
+        .map(|(d, send)| {
             let sync = match d.id {
                 Some(id) => s.draft_sync(id).map_err(err)?,
                 None => Default::default(),
             };
-            Ok(dto::DraftSummaryDto::new(account, d, sync))
+            Ok(dto::DraftSummaryDto::new(account, d, sync, send))
         })
         .collect()
 }
@@ -907,7 +910,8 @@ pub async fn pick_attachments(
         .collect())
 }
 
-/// Queues the draft; it goes out after the undo time. `rev` is the
+/// Queues the draft; it goes out after the undo time, or at `at` (unix
+/// seconds) if the user chose a time. `rev` is the
 /// revision the window shows; `again` says the user confirmed sending a
 /// draft that was sent or deleted in Gmail. Returns the outbox id for
 /// `cancel_send`, and the seconds it can be used. `key` unlocks the card for
@@ -919,6 +923,7 @@ pub async fn send(
     draft_id: RowId,
     rev: i64,
     again: bool,
+    at: Option<i64>,
     key: smime::Key,
 ) -> CmdResult<(RowId, i64)> {
     let undo_secs = settings.get().undo_secs();
@@ -926,13 +931,17 @@ pub async fn send(
     let id = DraftId(id);
     let draft = svc.get_draft(id).map_err(err)?;
     let out = if draft.is_some_and(|d| d.sign || d.encrypt) {
-        smime::with_card(&state, &settings, key, move |k| {
-            svc.send_with(id, rev, again, undo_secs, Some(k))
+        smime::with_card(&state, &settings, key, move |k| match at {
+            Some(at) => svc.send_at(id, rev, again, at, Some(k)),
+            None => svc.send_with(id, rev, again, undo_secs, Some(k)),
         })
         .await?
     } else {
-        svc.send(id, rev, again, undo_secs)
-            .map_err(smime::failure)?
+        match at {
+            Some(at) => svc.send_at(id, rev, again, at, None),
+            None => svc.send(id, rev, again, undo_secs),
+        }
+        .map_err(smime::failure)?
     };
     Ok((InAccount::new(draft_id.account, out.0), undo_secs))
 }

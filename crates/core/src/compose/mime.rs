@@ -23,6 +23,8 @@ pub enum ComposeError {
     TooLarge { bytes: usize },
     #[error("attachment is missing: {0}")]
     MissingAttachment(String),
+    #[error("choose a time at least two minutes from now")]
+    TooSoon,
     #[error("this mail is already being sent")]
     AlreadyQueued,
     #[error("this draft was changed elsewhere; check the new version first")]

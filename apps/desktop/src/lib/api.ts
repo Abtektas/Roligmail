@@ -467,6 +467,10 @@ export interface DraftSummary {
   synced: boolean;
   /** Why Gmail refused it. */
   syncError: string | null;
+  /** When it goes out, if the user chose a time (unix seconds). */
+  sendAt: number | null;
+  /** Stops that send. */
+  outboxId: Id | null;
 }
 
 /** One report of the background sync. */
@@ -575,6 +579,7 @@ export const api = {
   /** Another account sends it from now on. Returns the draft as it is there; after an error it is where it was. */
   moveDraft: (id: Id, rev: number, to: AccountNo) => invoke<DraftDto>('move_draft', { id, rev, to }),
   getDraft: (id: Id) => invoke<DraftDto | null>('get_draft', { id }),
+  /** The scheduled mails, the next one first, then the drafts. */
   listDrafts: (account: AccountNo = shown) => invoke<DraftSummary[]>('list_drafts', { account }),
   /** Every open draft is saved, as `save-now` asked: the app may quit. */
   quitReady: () => invoke<void>('quit_ready'),
@@ -596,8 +601,9 @@ export const api = {
   /** Queues revision `rev` of the draft; returns the outbox id for `cancelSend`. */
   /** `again`: the user confirmed sending a draft that was sent or deleted in Gmail. */
   /** `key` unlocks the card for a mail to be signed. */
-  send: (draftId: Id, rev: number, again: boolean, key: CardKey = { pin: null, pad: false }) =>
-    invoke<Sending>('send', { draftId, rev, again, key }),
+  /** `at`: a time the user chose (unix seconds), instead of right away. */
+  send: (draftId: Id, rev: number, again: boolean, key: CardKey = { pin: null, pad: false }, at: number | null = null) =>
+    invoke<Sending>('send', { draftId, rev, again, key, at }),
   /** Fails with `smime:pin` when the card wants its PIN. */
   openEncrypted: (msgid: Id, key: CardKey) => invoke<void>('open_encrypted', { msgid, key }),
   trustSigner: (msgid: Id) => invoke<void>('trust_signer', { msgid }),

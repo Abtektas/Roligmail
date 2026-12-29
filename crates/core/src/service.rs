@@ -28,8 +28,8 @@ use crate::session::Session;
 use crate::smime::Opened;
 use crate::smtp::{GmailSmtp, NoSmtp, SmtpSender};
 use crate::store::{
-    Action, Applied, BodyState, InboxMessage, Kept, MessageSummary, OpId, OutboxId, Scope, Store,
-    ThreadCursor, ThreadSummary, Unfinished, View,
+    Action, Applied, BodyState, InboxMessage, Kept, MessageSummary, OpId, OutboxId, Scheduled,
+    Scope, Store, ThreadCursor, ThreadSummary, Unfinished, View,
 };
 use crate::summary;
 use crate::sync::incremental::{self, SyncReport};
@@ -60,6 +60,10 @@ const ON_DEMAND_TIMEOUT: Duration = Duration::from_secs(20);
 /// Seconds a sent mail waits so the user can undo it, unless they chose
 /// another time.
 pub const UNDO_SEND_SECS: i64 = 10;
+/// A time chosen for a send is at least this many seconds away: a closer one is
+/// more likely a slip, and the list of scheduled mail could not tell it from
+/// mail in its undo window.
+const SCHEDULE_AHEAD_SECS: i64 = 120;
 /// Most bytes of remote images kept in the cache; the oldest go first.
 const REMOTE_CACHE_MAX_BYTES: u64 = 256 * 1024 * 1024;
 /// Remote image requests of one mail served at once; the rest wait.
@@ -1479,6 +1483,36 @@ where
         undo_secs: i64,
         key: Option<&CardKey<'_>>,
     ) -> Result<OutboxId> {
+        let now = unix_now();
+        self.queue(id, rev, again, (now, now + undo_secs), key)
+    }
+
+    /// [`Self::send_with`] at a time the user chose (unix seconds), which is
+    /// also the date of the mail. It goes out at the first sync after `at`.
+    pub fn send_at(
+        &self,
+        id: DraftId,
+        rev: i64,
+        again: bool,
+        at: i64,
+        key: Option<&CardKey<'_>>,
+    ) -> Result<OutboxId> {
+        if at < unix_now() + SCHEDULE_AHEAD_SECS {
+            return Err(ComposeError::TooSoon.into());
+        }
+        self.queue(id, rev, again, (at, at), key)
+    }
+
+    /// Builds the message with the date `date` and queues it to go out after
+    /// `send_after`.
+    fn queue(
+        &self,
+        id: DraftId,
+        rev: i64,
+        again: bool,
+        (date, send_after): (i64, i64),
+        key: Option<&CardKey<'_>>,
+    ) -> Result<OutboxId> {
         let draft = self.get_draft(id)?.ok_or(CoreError::NotFound)?;
         if draft.rev != rev {
             return Err(ComposeError::Changed.into());
@@ -1486,10 +1520,9 @@ where
         if draft.removed && !again {
             return Err(ComposeError::Removed.into());
         }
-        let now = unix_now();
         let from = self.lock().sender_address(self.acct, &self.email)?;
-        let mut built = build(&draft, &from, &self.blobs, now)?;
-        self.secure(&draft, &from, &mut built, key, now)?;
+        let mut built = build(&draft, &from, &self.blobs, date)?;
+        self.secure(&draft, &from, &mut built, key, unix_now())?;
         if built.raw.len() > MAX_SEND_BYTES {
             return Err(ComposeError::TooLarge {
                 bytes: built.raw.len(),
@@ -1502,11 +1535,23 @@ where
             if again {
                 store.allow_send(self.acct, id)?;
             }
-            store.enqueue_send(self.acct, id, rev, &built, &raw, now + undo_secs)?
+            store.enqueue_send(self.acct, id, rev, &built, &raw, send_after)?
         };
         // The worker sets its timer for the end of the window.
         self.ops_queued.notify_one();
         self.bus.emit(CoreEvent::OutboxChanged);
+        Ok(out)
+    }
+
+    /// The drafts that wait for a time the user chose, the next one first.
+    pub fn scheduled(&self) -> Result<Vec<(Draft, Scheduled)>> {
+        let store = self.lock();
+        let mut out = Vec::new();
+        for send in store.scheduled_sends(self.acct)? {
+            if let Some(draft) = store.get_draft(self.acct, send.draft_id)? {
+                out.push((draft, send));
+            }
+        }
         Ok(out)
     }
 

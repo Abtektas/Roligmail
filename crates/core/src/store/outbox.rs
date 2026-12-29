@@ -12,6 +12,19 @@ use rusqlite::params;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OutboxId(pub i64);
 
+/// A send that goes out this many seconds or less after it was queued only waits
+/// for its undo window; a later one is at a time the user chose.
+const UNDO_AT_MOST_SECS: i64 = 60;
+
+/// A send at a time the user chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scheduled {
+    pub id: OutboxId,
+    pub draft_id: DraftId,
+    /// Unix seconds. In the past if the mail could not go out yet.
+    pub at: i64,
+}
+
 /// A send that is due.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutboxRow {
@@ -86,6 +99,24 @@ impl Store {
              WHERE id = ?1 AND account_id = ?2 AND state = 'scheduled'",
             params![id.0, acct],
         )? == 1)
+    }
+
+    /// The sends that wait for a time the user chose, the next one first. Those
+    /// in their undo window are not listed.
+    pub fn scheduled_sends(&self, acct: AccountId) -> Result<Vec<Scheduled>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, draft_id, send_after FROM outbox
+             WHERE account_id = ?1 AND state = 'scheduled' AND send_after - created_at > ?2
+             ORDER BY send_after, id",
+        )?;
+        let rows = stmt.query_map([acct, UNDO_AT_MOST_SECS], |r| {
+            Ok(Scheduled {
+                id: OutboxId(r.get(0)?),
+                draft_id: DraftId(r.get(1)?),
+                at: r.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The subjects of the mails that wait to go out or are on their way.

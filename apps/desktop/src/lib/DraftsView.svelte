@@ -5,9 +5,10 @@
   import { ACTION_ICONS } from './actionIcons';
   import { actionError } from './actions';
   import { api, onEvent, shownAccount, type AccountNo, type DraftSummary } from './api';
-  import { composer, openSaved, panelOf } from './composeStore';
+  import { composer, openSaved, panelOf, stop, unschedule } from './composeStore';
   import { confirm } from './ConfirmDialog.svelte';
   import { formatListDate } from './format';
+  import { formatSendTime } from './sendLater';
   import { strings } from './strings';
   import { today } from './today';
 
@@ -46,6 +47,7 @@
   });
 
   async function reopen(d: DraftSummary) {
+    if (!(await unschedule(d))) return;
     const full = await api.getDraft(d.id).catch(() => null);
     if (full) openSaved(full);
   }
@@ -55,7 +57,7 @@
     // open now: Gmail's version could replace it while the question is open.
     const open = panelOf(d.id);
     const ok = await confirm({ title: strings.discardTitle, body: strings.discardBody, ok: strings.discard });
-    if (!ok) return;
+    if (!ok || (d.outboxId && !(await stop(d.outboxId)))) return;
     if (open) await open.discard();
     else await api.discardDraft(d.id, d.rev).catch((e) => actionError.set({ text: String(e) }));
     await load();
@@ -71,19 +73,23 @@
   {/if}
   {#if drafts?.length}
     <ul>
-      {#each drafts as d (d.id)}
-        <li>
+      {#each drafts as d, i (d.id)}
+        {#if d.sendAt && i === 0}<li class="head"><h2>{strings.sendLater.scheduled}</h2></li>{/if}
+        {#if !d.sendAt && drafts[i - 1]?.sendAt}<li class="head"><h2>{strings.drafts}</h2></li>{/if}
+        <li class="row">
           <button class="open" onclick={() => reopen(d)}>
             <span class="line">
               <span class="to">{d.to.join(', ') || strings.newMessage}</span>
-              <span class="when tabular">{formatListDate(d.updatedAt, now)}</span>
+              <span class="when tabular">{d.sendAt ? formatSendTime(d.sendAt, now) : formatListDate(d.updatedAt, now)}</span>
             </span>
             <span class="line">
               <span class="subject" data-testid="draft-subject">{d.subject || strings.noSubject}</span>
               {#if names}<AccountTag name={names[d.account]} />{/if}
             </span>
             <span class="preview">{d.preview}</span>
-            {#if d.syncError}
+            {#if d.sendAt}
+              {#if d.sendAt * 1000 < Date.now()}<span class="state warn">{strings.sendLater.waiting}</span>{/if}
+            {:else if d.syncError}
               <span class="state warn">{strings.gmailRefused(d.syncError)}</span>
             {:else if d.local}
               <span class="state">{strings.smime.local}</span>
@@ -113,17 +119,24 @@
     font-weight: 700;
     letter-spacing: -0.01em;
   }
+  h2 {
+    margin: 0;
+    padding: 10px 12px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mute);
+  }
   ul {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  li {
+  .row {
     display: flex;
     align-items: center;
     border-radius: 10px;
   }
-  li:hover {
+  .row:hover {
     background: var(--hover);
   }
   .open {

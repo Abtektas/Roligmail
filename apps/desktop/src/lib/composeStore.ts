@@ -1,7 +1,9 @@
 import { writable } from 'svelte/store';
-import { api, type DraftDto, type Id, type Sending } from './api';
+import { api, type DraftDto, type DraftSummary, type Id, type Sending } from './api';
 import { splitQuote } from './compose';
 import { actionError } from './actions';
+import { confirm } from './ConfirmDialog.svelte';
+import { formatSendTime } from './sendLater';
 import { strings } from './strings';
 import { showToast } from './toast';
 
@@ -39,6 +41,25 @@ export const takesDrop = (p: Panel) => p === ([...panels].find((q) => q.focused(
 
 export const panelOf = (id: Id | null) => [...panels].find((p) => p.id() === id);
 
+/**
+ * Takes back a mail that waits for its time, so that it can be edited: an edit
+ * would not reach what goes out. `false`: the user keeps it, or it has gone out.
+ */
+export async function unschedule(row: DraftSummary): Promise<boolean> {
+  if (!row.sendAt || !row.outboxId) return true;
+  const text = strings.sendLater;
+  const when = formatSendTime(row.sendAt, new Date());
+  if (!(await confirm({ title: text.editTitle, body: text.editBody(when), ok: text.edit }))) return false;
+  return stop(row.outboxId);
+}
+
+/** Stops a send. `false`: too late, and the user is told. */
+export async function stop(outboxId: Id): Promise<boolean> {
+  const stopped = await api.cancelSend(outboxId);
+  if (!stopped) showToast(strings.alreadySent, null);
+  return stopped;
+}
+
 /** Opens a saved draft. If a panel has it already, that one may hold newer text: go there. */
 export function openSaved(draft: DraftDto) {
   const open = panelOf(draft.id);
@@ -50,15 +71,12 @@ export function closeComposer() {
   composer.set(null);
 }
 
-/** "Sending… Undo" for as long as it can be undone. Undo puts the draft back in a panel. */
-export function showSendToast([outboxId, undoSecs]: Sending, draftId: Id) {
-  showToast(strings.sendingUndo, null, {
+/** "Sending… Undo" for as long as it can be undone, or when it goes out (`at`). Undo puts the draft back in a panel. */
+export function showSendToast([outboxId, undoSecs]: Sending, draftId: Id, at: number | null = null) {
+  showToast(at === null ? strings.sendingUndo : strings.sendLater.toast(formatSendTime(at, new Date())), null, {
     ms: undoSecs * 1000,
     undo: async () => {
-      if (!(await api.cancelSend(outboxId))) {
-        showToast(strings.alreadySent, null);
-        return;
-      }
+      if (!(await stop(outboxId))) return;
       const d = await api.getDraft(draftId);
       if (d) openComposer(d);
     },
