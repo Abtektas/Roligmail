@@ -1,6 +1,6 @@
 # F7: more than one account (plan)
 
-Status: planned on 2026-12-25. Steps 1 to 4 are built, steps 2 to 4 not yet tried with a second real account; step 5 is not built. Phase F7 of the [roadmap](roadmap.md).
+Status: planned on 2026-12-25. All five steps are built; steps 2 to 5 are not yet tried with a second real account. Phase F7 of the [roadmap](roadmap.md).
 
 ## Goal
 
@@ -72,19 +72,21 @@ Each step is one pull request that leaves `main` usable.
 1. **Several services, no visible change.** `AppState` holds the accounts by number, each with its scheduler, problem, history and lock. Ids and `mail://` routes carry the account. An account that cannot be opened does not keep the others from opening.
    - Done when: with one account nothing changes. Tests with two fake accounts that hold the same ids show that every command and every route reaches the right one.
 2. **Add, switch, remove.** "Add account" in Settings and in the sidebar, with both ways to sign in. The sidebar shows the accounts only when there is more than one. Removing asks first, says that the mail stays in Gmail, names drafts and sends that have not reached Gmail, stops the sync, and then deletes the Keychain entry and the folder. For account 1 only its own files are deleted, never `settings.json` or `accounts/`.
-   - Until step 5, MCP and `mailctl` know account 1 only. After it is removed, they find no mail, also if another account is there.
    - Done when: a second real account syncs beside the first, both survive a restart, and removing one leaves the other unchanged.
 3. **Daily use with two accounts.** The account in a notification, one unread count in the menu bar for all, "From" in the composer, and storage, allowed senders, diagnostics and "Sign in again" per account. A reply always starts from the account that got the mail.
    - "From" can be changed in a new mail only. A saved draft then moves: it is written to the other account with its files, and after that deleted in the first, where its Gmail copy goes to Trash. If the deletion fails, the new copy is removed again, so that the mail is not in two accounts.
    - Done when: a notification of either account opens the right mail, and a reply leaves from the right address.
 4. **All inboxes, and search in all accounts.** Rows show their account, and one account that fails does not hide the others.
    - "All accounts" stands above the accounts in the sidebar. It covers every folder and the drafts, not only the Inbox, and the search too. With one account shown, the search stays in that account.
-   - Pages are merged by date (`src-tauri/src/merge.rs`). One cursor is enough: with equal dates the accounts follow in order, so the last row says for each account where it goes on.
+   - Pages are merged by date (`crates/core/src/merge.rs`). One cursor is enough: with equal dates the accounts follow in order, so the last row says for each account where it goes on.
    - Ranks of two databases are not comparable. Local hits therefore take turns: the best of each account, then the second best of each. A query without words, such as `is:unread`, is sorted by date.
    - The search on the mail server runs for each account on its own; hits come in as each one answers.
    - A new mail always has one account: the one that showed last, until the user changes "From".
    - Done when: paging through both inboxes shows every conversation once and in order, also with equal dates.
 5. **MCP and `mailctl`.** `search_mail` covers all accounts and names the account of each hit; `mailctl` gets an option for the account. The ids that MCP returns change, so [f5-mcp.md](f5-mcp.md) changes too.
+   - `search_mail` can also be asked for one account. An id without the number of an account is refused, in both programs.
+   - Without `--account`, `mailctl` covers every account, also in `sync`; a mistyped option is an error and never means all. `login` adds an account when the address is new.
+   - One account that fails does not hide the others.
    - Done when: Claude finds and reads mail of both accounts, and still cannot write.
 
 After step 3 the feature can be used every day. Steps 4 and 5 do not depend on each other.

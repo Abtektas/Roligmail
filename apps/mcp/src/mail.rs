@@ -1,7 +1,10 @@
 //! The three tools over the local mailbox. Everything here only reads.
 
 use crate::clean;
+use roligmail_core::accounts::{self, AccountNo, InAccount};
 use roligmail_core::blobs::BlobStore;
+use roligmail_core::compose::prefill::mailbox_key;
+use roligmail_core::merge;
 use roligmail_core::mime::{self, ParsedMessage};
 use roligmail_core::render;
 use roligmail_core::search::{Place, Segment, parse_query};
@@ -18,7 +21,7 @@ const DIFFERS: &str = "The user sees the HTML version of this mail in the app, a
 
 const SEARCH_DEFAULT: u32 = 20;
 const SEARCH_MAX: u32 = 50;
-/// How many local hits can be paged through.
+/// How many local hits of each account can be paged through.
 const SEARCH_WINDOW: u32 = 500;
 const QUERY_MAX: usize = 500;
 const MESSAGES_DEFAULT: u32 = 5;
@@ -53,9 +56,13 @@ pub struct Mailbox {
     data_dir: PathBuf,
 }
 
-/// The database, opened for one call, so the app may start, stop or migrate
-/// between calls.
+/// The database of one account, opened for one call, so the app may start,
+/// stop or migrate between calls.
 struct Open {
+    number: AccountNo,
+    email: String,
+    /// The folder of the account.
+    dir: PathBuf,
     store: Store,
     acct: AccountId,
     /// The Spam and Trash folders.
@@ -63,6 +70,41 @@ struct Open {
 }
 
 impl Open {
+    /// `None` if nobody has signed in to it.
+    fn new(data_dir: &Path, number: AccountNo) -> Result<Option<Open>, ToolError> {
+        let dir = number.folder(data_dir);
+        let store = Store::open_readonly(&dir.join("mail.db")).map_err(|e| {
+            ToolError(format!(
+                "cannot open the mailbox: {e}. The app and roligmail-mcp must be the same version."
+            ))
+        })?;
+        let Some((acct, email)) = store.first_account()? else {
+            return Ok(None);
+        };
+        let mut junk = Vec::new();
+        for special in ["\\Junk", "\\Trash"] {
+            junk.extend(store.folder_id(acct, special)?);
+        }
+        Ok(Some(Open {
+            number,
+            email,
+            dir,
+            store,
+            acct,
+            junk,
+        }))
+    }
+
+    /// `wanted` is a number or an address.
+    fn is(&self, wanted: &str) -> bool {
+        wanted == self.number.to_string() || mailbox_key(wanted) == mailbox_key(&self.email)
+    }
+
+    /// `id` with the number of this account, as the tools give it out.
+    fn id(&self, id: u64) -> String {
+        InAccount::new(self.number, id).to_string()
+    }
+
     fn hidden(&self, gm_msgid: u64) -> Result<bool, ToolError> {
         let at = self.store.message_location(self.acct, gm_msgid)?;
         Ok(at.is_some_and(|(folder, _)| self.junk.contains(&folder)))
@@ -72,12 +114,9 @@ impl Open {
     /// out as Spam or Trash.
     fn thread(
         &self,
-        thread_id: &str,
+        thrid: u64,
         include_spam_trash: bool,
     ) -> Result<(Vec<MessageSummary>, usize), ToolError> {
-        let thrid: u64 = thread_id
-            .parse()
-            .map_err(|_| ToolError("thread_id must be a decimal number".into()))?;
         let mut messages = self.store.thread_messages(self.acct, thrid)?;
         if messages.is_empty() {
             return Err(ToolError("no such thread".into()));
@@ -109,31 +148,69 @@ impl Mailbox {
         }
     }
 
-    fn open(&self) -> Result<Open, ToolError> {
-        let path = self.data_dir.join("mail.db");
-        if !path.is_file() {
+    /// The accounts that can be read, and why the others cannot. With
+    /// `wanted`, only the one it names.
+    #[allow(clippy::type_complexity)]
+    fn open(
+        &self,
+        wanted: Option<&str>,
+    ) -> Result<(Vec<Open>, Vec<(AccountNo, ToolError)>), ToolError> {
+        let mut opened = Vec::new();
+        let mut failed = Vec::new();
+        for number in self.numbers()? {
+            match Open::new(&self.data_dir, number) {
+                Ok(open) => opened.extend(open),
+                Err(e) => failed.push((number, e)),
+            }
+        }
+        if let Some(wanted) = wanted.map(str::trim) {
+            let known: Vec<_> = opened.iter().map(|o| o.email.clone()).collect();
+            opened.retain(|o| o.is(wanted));
+            if opened.is_empty() {
+                failed.retain(|(number, _)| number.to_string() == wanted);
+                if failed.is_empty() {
+                    let known = known.join(", ");
+                    return Err(ToolError(format!("no such account; there is: {known}")));
+                }
+            } else {
+                failed.clear();
+            }
+        }
+        if opened.is_empty() {
+            return Err(first_of(failed));
+        }
+        Ok((opened, failed))
+    }
+
+    /// The account that a `thread_id` names, and the thread in it.
+    fn open_for(&self, thread_id: &str) -> Result<(Open, u64), ToolError> {
+        // A bare number is refused: two accounts can hold the same one.
+        let InAccount { account, id } = thread_id.parse().map_err(|_| {
+            ToolError("thread_id must be one that search_mail returned, such as 1-123".into())
+        })?;
+        if !self.numbers()?.contains(&account) {
+            return Err(ToolError("no such thread: its account is not here".into()));
+        }
+        let open = Open::new(&self.data_dir, account)?;
+        Ok((open.ok_or_else(|| first_of(Vec::new()))?, id))
+    }
+
+    fn numbers(&self) -> Result<Vec<AccountNo>, ToolError> {
+        let numbers = accounts::numbers(&self.data_dir);
+        if numbers.is_empty() {
             return Err(ToolError(
                 "no mailbox found; sign in and sync with the Roligmail app first".into(),
             ));
         }
-        let store = Store::open_readonly(&path).map_err(|e| {
-            ToolError(format!(
-                "cannot open the mailbox: {e}. The app and roligmail-mcp must be the same version."
-            ))
-        })?;
-        let (acct, _) = store
-            .first_account()?
-            .ok_or_else(|| ToolError("no account is signed in".into()))?;
-        let mut junk = Vec::new();
-        for special in ["\\Junk", "\\Trash"] {
-            junk.extend(store.folder_id(acct, special)?);
-        }
-        Ok(Open { store, acct, junk })
+        Ok(numbers)
     }
 
+    /// Without `account`, in every account. One that cannot be read does not
+    /// hide the others; the answer names it.
     pub fn search(
         &self,
         query: &str,
+        account: Option<&str>,
         limit: Option<u32>,
         offset: u32,
         include_spam_trash: bool,
@@ -164,17 +241,33 @@ impl Mailbox {
             return Err(ToolError("query has nothing to search for".into()));
         }
         let limit = limit.unwrap_or(SEARCH_DEFAULT).clamp(1, SEARCH_MAX) as usize;
-        let open = self.open()?;
-        let hits = open.store.search_local(open.acct, &q, SEARCH_WINDOW)?;
+        let (opened, mut failed) = self.open(account)?;
+        let mut searched = Vec::new();
+        let mut lists = Vec::new();
+        for open in &opened {
+            match open.store.search_local(open.acct, &q, SEARCH_WINDOW) {
+                Ok(hits) => {
+                    searched.push(open.email.as_str());
+                    lists.push(hits.into_iter().map(|h| (open, h)).collect::<Vec<_>>());
+                }
+                Err(e) => failed.push((open.number, e.into())),
+            }
+        }
+        if lists.is_empty() {
+            return Err(first_of(failed));
+        }
+        let window_full = lists.iter().any(|l| l.len() == SEARCH_WINDOW as usize);
+        let hits = merge::hits(&q, lists, |(_, h)| h.date, usize::MAX);
         let total = hits.len();
         let page: Vec<Value> = hits
             .iter()
             .skip(offset as usize)
             .take(limit)
-            .map(|h| {
+            .map(|(open, h)| {
                 json!({
-                    "thread_id": h.thrid.to_string(),
-                    "message_id": h.gm_msgid.to_string(),
+                    "account": open.email,
+                    "thread_id": open.id(h.thrid),
+                    "message_id": open.id(h.gm_msgid),
                     "date": utc(h.date),
                     "from": sender(&h.from),
                     "subject": clean::line(&joined(&h.subject), FIELD_MAX),
@@ -183,13 +276,21 @@ impl Mailbox {
                 })
             })
             .collect();
-        Ok(json!({
+        let mut out = json!({
             "notice": NOTICE,
+            "accounts": searched,
             "total": total,
             "more": (offset as usize).saturating_add(page.len()) < total,
-            "search_window_full": total == SEARCH_WINDOW as usize,
+            "search_window_full": window_full,
             "untrusted_mail": page,
-        }))
+        });
+        if !failed.is_empty() {
+            let failed = failed
+                .iter()
+                .map(|(number, e)| json!({ "account_number": number, "error": e.0 }));
+            out["accounts_not_searched"] = failed.collect();
+        }
+        Ok(out)
     }
 
     pub fn read_thread(
@@ -201,14 +302,14 @@ impl Mailbox {
         include_spam_trash: bool,
     ) -> ToolResult {
         let limit = limit.unwrap_or(MESSAGES_DEFAULT).clamp(1, MESSAGES_MAX) as usize;
-        let open = self.open()?;
-        let (messages, hidden) = open.thread(thread_id, include_spam_trash)?;
-        let blobs = BlobStore::open_readonly(self.data_dir.join("blobs"));
+        let (open, thrid) = self.open_for(thread_id)?;
+        let (messages, hidden) = open.thread(thrid, include_spam_trash)?;
+        let blobs = BlobStore::open_readonly(open.dir.join("blobs"));
         let total = messages.len();
         let mut page = Vec::new();
         for m in messages.iter().skip(offset as usize).take(limit) {
             let mut out = json!({
-                "message_id": m.gm_msgid.to_string(),
+                "message_id": open.id(m.gm_msgid),
                 "date": utc(m.date),
                 "unread": !m.flags.contains(Flags::SEEN),
                 "from": sender(&m.from),
@@ -237,7 +338,8 @@ impl Mailbox {
         }
         Ok(json!({
             "notice": NOTICE,
-            "thread_id": thread_id,
+            "account": open.email,
+            "thread_id": open.id(thrid),
             "total_messages": total,
             "more": (offset as usize).saturating_add(page.len()) < total,
             "hidden_spam_trash": hidden,
@@ -255,13 +357,13 @@ impl Mailbox {
         let limit = limit
             .unwrap_or(ATTACHMENTS_DEFAULT)
             .clamp(1, ATTACHMENTS_MAX) as usize;
-        let open = self.open()?;
-        let (messages, hidden) = open.thread(thread_id, include_spam_trash)?;
+        let (open, thrid) = self.open_for(thread_id)?;
+        let (messages, hidden) = open.thread(thrid, include_spam_trash)?;
         let mut all = Vec::new();
         let mut unknown = Vec::new();
         for m in &messages {
             if m.body_state != BodyState::Ready && m.has_attachments {
-                unknown.push(m.gm_msgid.to_string());
+                unknown.push(open.id(m.gm_msgid));
             }
             for p in open.store.parts(open.acct, m.gm_msgid)? {
                 all.push((m.gm_msgid, p));
@@ -274,7 +376,7 @@ impl Mailbox {
             .take(limit)
             .map(|(id, p)| {
                 json!({
-                    "message_id": id.to_string(),
+                    "message_id": open.id(*id),
                     "filename": p.filename.as_deref().map(|f| clean::line(f, FIELD_MAX)),
                     "mime": clean::line(&p.mime, FIELD_MAX),
                     "size_bytes": p.size,
@@ -284,7 +386,8 @@ impl Mailbox {
             .collect();
         Ok(json!({
             "notice": NOTICE,
-            "thread_id": thread_id,
+            "account": open.email,
+            "thread_id": open.id(thrid),
             "total": total,
             "more": (offset as usize).saturating_add(page.len()) < total,
             "hidden_spam_trash": hidden,
@@ -292,6 +395,12 @@ impl Mailbox {
             "untrusted_mail": page,
         }))
     }
+}
+
+/// The error to give when no account could be read.
+fn first_of(failed: Vec<(AccountNo, ToolError)>) -> ToolError {
+    let first = failed.into_iter().next().map(|(_, e)| e);
+    first.unwrap_or_else(|| ToolError("no account is signed in".into()))
 }
 
 /// What to say about words of a body that the user does not see.

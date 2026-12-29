@@ -1,22 +1,31 @@
 //! `mailctl`: drive the Roligmail core from a terminal.
 
-use roligmail_core::accounts::AccountNo;
+use roligmail_core::accounts::{self, AccountNo, InAccount};
 use roligmail_core::events::CoreEvent;
+use roligmail_core::merge;
+use roligmail_core::search::{SearchHit, parse_query};
 use roligmail_core::service::{MailService, default_data_dir};
+use roligmail_core::session::Session;
 use roligmail_core::store::{Category, Flags, Sender, View};
 use roligmail_core::{AuthError, CoreError, Result};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use tokio::task::JoinSet;
 
 const USAGE: &str = "\
 usage: mailctl <command>
 
-  login --client <client_secret.json>
-  sync [--once]
-  list [--view inbox|promotions|starred|sent|spam|trash|all] [--limit 20]
+  accounts
+  login --client <client_secret.json> [--account <account>]
+  sync [--once] [--account <account>]
+  list [--view inbox|promotions|starred|sent|spam|trash|all] [--limit 20] [--account <account>]
   show <thread-id>
-  search <query> [--limit 20]
-  health
+  search <query> [--limit 20] [--account <account>]
+  health [--account <account>]
+
+<account> is a number or an address from `mailctl accounts`. Without it a command
+covers every account, and login adds one or signs in again to the one it has.
+A <thread-id> such as 2-1234 starts with the number of its account.
 
 Data lives in ~/Library/Application Support/mailclient, on Linux in ~/.local/share/mailclient
 (override with MAILCLIENT_DATA_DIR).";
@@ -36,20 +45,25 @@ async fn main() -> ExitCode {
             eprintln!("{USAGE}");
             ExitCode::from(2)
         }
-        Err(Failure::Core(CoreError::Auth(
-            AuthError::InvalidGrant | AuthError::PasswordRejected,
-        ))) => {
-            eprintln!("Not signed in (or the sign-in expired). {SIGN_IN}");
-            ExitCode::FAILURE
-        }
-        Err(Failure::Core(CoreError::SyncBusy)) => {
-            eprintln!("Another Roligmail process is syncing this mailbox.");
-            ExitCode::FAILURE
-        }
         Err(Failure::Core(e)) => {
-            eprintln!("error: {e}");
+            eprintln!("{}", message(&e));
             ExitCode::FAILURE
         }
+        Err(Failure::NoAccount(wanted)) => {
+            eprintln!("There is no account {wanted:?}. See: mailctl accounts");
+            ExitCode::FAILURE
+        }
+        Err(Failure::Reported) => ExitCode::FAILURE,
+    }
+}
+
+fn message(e: &CoreError) -> String {
+    match e {
+        CoreError::Auth(AuthError::InvalidGrant | AuthError::PasswordRejected) => {
+            format!("Not signed in (or the sign-in expired). {SIGN_IN}")
+        }
+        CoreError::SyncBusy => "Another Roligmail process is syncing this mailbox.".to_owned(),
+        e => format!("error: {e}"),
     }
 }
 
@@ -58,6 +72,10 @@ const SIGN_IN: &str = "Sign in in the Roligmail app, or run: mailctl login --cli
 enum Failure {
     Usage,
     Core(CoreError),
+    /// `--account` names none that is here.
+    NoAccount(String),
+    /// The user was told already.
+    Reported,
 }
 
 impl From<CoreError> for Failure {
@@ -85,6 +103,98 @@ fn limit(args: &[String]) -> std::result::Result<u32, Failure> {
     flag(args, "--limit").map_or(Ok(20), |v| v.parse().map_err(|_| Failure::Usage))
 }
 
+/// The value of `--account`. A mistyped one is an error: without the option a
+/// command goes to every account.
+fn wanted(args: &[String]) -> std::result::Result<Option<&str>, Failure> {
+    let given = args.iter().enumerate();
+    let mut given = given.filter(|(_, a)| a.starts_with("--account"));
+    match (given.next(), given.next()) {
+        (None, _) => Ok(None),
+        (Some((i, name)), None) if name == "--account" => match args.get(i + 1) {
+            Some(value) if !value.starts_with("--") => Ok(Some(value)),
+            _ => Err(Failure::Usage),
+        },
+        _ => Err(Failure::Usage),
+    }
+}
+
+/// The account that `--account` names.
+fn named(dir: &Path, args: &[String]) -> std::result::Result<Option<AccountNo>, Failure> {
+    let find = |w: &str| accounts::find(dir, w).ok_or_else(|| Failure::NoAccount(w.to_owned()));
+    wanted(args)?.map(find).transpose()
+}
+
+type Service = MailService<Session>;
+
+/// The accounts a command is for. A fault in one is told and does not keep the
+/// others from answering.
+struct Chosen {
+    services: Vec<Service>,
+    /// Whether output has to say which account it is about.
+    several: bool,
+    failed: bool,
+}
+
+impl Chosen {
+    /// The account that `--account` names, or else all.
+    fn open(dir: &Path, args: &[String]) -> std::result::Result<Chosen, Failure> {
+        let numbers = match named(dir, args)? {
+            Some(number) => vec![number],
+            None => accounts::numbers(dir),
+        };
+        if numbers.is_empty() {
+            return Err(CoreError::from(AuthError::InvalidGrant).into());
+        }
+        let mut chosen = Chosen {
+            services: Vec::new(),
+            several: numbers.len() > 1,
+            failed: false,
+        };
+        for number in numbers {
+            let opened = MailService::open_account(dir, number);
+            if let Some(svc) = chosen.check(number, opened) {
+                chosen.services.push(svc);
+            }
+        }
+        Ok(chosen)
+    }
+
+    /// What stands in front of a line about `account`.
+    fn tag(&self, account: AccountNo) -> String {
+        if self.several {
+            format!("[{account}] ")
+        } else {
+            String::new()
+        }
+    }
+
+    fn check<T>(&mut self, account: AccountNo, result: Result<T>) -> Option<T> {
+        let failed = |e| {
+            eprintln!("{}{}", self.tag(account), message(&e));
+            self.failed = true;
+        };
+        result.map_err(failed).ok()
+    }
+
+    /// The answer of each account, in order.
+    fn each<T>(&mut self, ask: impl Fn(&Service) -> Result<T>) -> Vec<T> {
+        let answers = self.services.iter().map(|s| (s.number(), ask(s)));
+        let answers: Vec<_> = answers.collect();
+        let mut good = Vec::new();
+        for (account, answer) in answers {
+            good.extend(self.check(account, answer));
+        }
+        good
+    }
+
+    fn end(self) -> std::result::Result<(), Failure> {
+        if self.failed {
+            return Err(Failure::Reported);
+        }
+        Ok(())
+    }
+}
+
 async fn run(args: &[String]) -> std::result::Result<(), Failure> {
     let Some(cmd) = args.first() else {
         return Err(Failure::Usage);
@@ -92,18 +202,28 @@ async fn run(args: &[String]) -> std::result::Result<(), Failure> {
     let rest = &args[1..];
     let dir = data_dir()?;
     match cmd.as_str() {
+        "accounts" => {
+            let known = accounts::list(&dir);
+            for number in accounts::numbers(&dir) {
+                let email = known.iter().find(|(n, _)| *n == number);
+                let email = email.map_or("(not signed in, or not readable)", |(_, e)| e);
+                println!("{number}  {email}");
+            }
+        }
         "login" => {
             let client = flag(rest, "--client").ok_or(Failure::Usage)?;
+            let account = named(&dir, rest)?;
             println!("Opening the browser for Google sign-in...");
-            let svc = MailService::login(&dir, Some(AccountNo::FIRST), Path::new(client)).await?;
-            println!("Signed in as {}. Next: mailctl sync", svc.email());
+            let svc = MailService::login(&dir, account, Path::new(client)).await?;
+            println!(
+                "Signed in as {} (account {}). Next: mailctl sync",
+                svc.email(),
+                svc.number()
+            );
         }
         "sync" => {
-            sync(
-                &MailService::open(&dir)?,
-                rest.iter().any(|a| a == "--once"),
-            )
-            .await?
+            let chosen = Chosen::open(&dir, rest)?;
+            sync(chosen, rest.iter().any(|a| a == "--once")).await?
         }
         "list" => {
             let view = match flag(rest, "--view").unwrap_or("inbox") {
@@ -116,8 +236,14 @@ async fn run(args: &[String]) -> std::result::Result<(), Failure> {
                 "all" => View::All,
                 _ => return Err(Failure::Usage),
             };
-            let svc = MailService::open(&dir)?;
-            for t in svc.list_threads(view, None, limit(rest)?)? {
+            let limit = limit(rest)?;
+            let mut chosen = Chosen::open(&dir, rest)?;
+            let lists = chosen.each(|svc| {
+                let row = |t| (svc.number(), t);
+                let rows = svc.list_threads(view.clone(), None, limit)?;
+                Ok(rows.into_iter().map(row).collect())
+            });
+            for (account, t) in merge::by_date(lists, |(_, t)| t.last_date, limit as usize) {
                 let unread = if t.unread_count > 0 { "*" } else { " " };
                 let count = if t.message_count > 1 {
                     format!(" ({})", t.message_count)
@@ -125,21 +251,26 @@ async fn run(args: &[String]) -> std::result::Result<(), Failure> {
                     String::new()
                 };
                 println!(
-                    "{} {:>20} {unread} {:<28} {}{count}",
+                    "{} {:>22} {unread} {:<28} {}{count}",
                     fmt_date(t.last_date),
-                    t.thrid,
+                    InAccount::new(account, t.thrid).to_string(),
                     clip(&term_line(&names(&t.participants)), 28),
                     term_line(&t.subject)
                 );
             }
+            chosen.end()?;
         }
         "show" => {
-            let thrid: u64 = rest
-                .first()
-                .and_then(|v| v.parse().ok())
-                .ok_or(Failure::Usage)?;
-            let svc = MailService::open(&dir)?;
-            let thread = svc.get_thread(thrid)?;
+            // The id names the account; a bare number could be of any.
+            let [id] = rest else {
+                return Err(Failure::Usage);
+            };
+            let InAccount { account, id } = id.parse().map_err(|_| Failure::Usage)?;
+            if !accounts::numbers(&dir).contains(&account) {
+                return Err(Failure::NoAccount(account.to_string()));
+            }
+            let svc = MailService::open_account(&dir, account)?;
+            let thread = svc.get_thread(id)?;
             println!("{}\n", term_line(&thread.subject));
             for m in thread.messages {
                 println!("From: {}", term_line(&m.from.raw));
@@ -176,60 +307,110 @@ async fn run(args: &[String]) -> std::result::Result<(), Failure> {
                 .first()
                 .filter(|q| !q.starts_with("--"))
                 .ok_or(Failure::Usage)?;
-            let svc = MailService::open(&dir)?;
-            let limit = limit(rest)?;
-            let print = |h: &roligmail_core::search::SearchHit| {
+            let limit = limit(rest)? as usize;
+            let mut chosen = Chosen::open(&dir, rest)?;
+            type Hit = (AccountNo, SearchHit);
+            let print = |(account, h): &Hit| {
                 let subject: String = h.subject.iter().map(|s| s.text.as_str()).collect();
                 println!(
-                    "{} {:<28} {}",
+                    "{} {:>22} {:<28} {}",
                     fmt_date(h.date),
+                    InAccount::new(*account, h.thrid).to_string(),
                     clip(&term_line(&h.from.raw), 28),
                     term_line(&subject)
                 );
             };
-            let local = svc.search_local(q, limit)?;
+            let lists = chosen.each(|svc| {
+                let hits = svc.search_local(q, limit as u32)?;
+                Ok(hits.into_iter().map(|h| (svc.number(), h)).collect())
+            });
+            let local: Vec<Hit> = merge::hits(&parse_query(q), lists, |(_, h)| h.date, limit);
             local.iter().for_each(print);
-            if local.len() < limit as usize {
-                let shown: Vec<u64> = local.iter().map(|h| h.thrid).collect();
-                let server = svc
-                    .search_server(q, limit - local.len() as u32, &shown)
-                    .await?;
+            let room = limit - local.len();
+            if room > 0 {
+                let mut found = Vec::new();
+                for svc in &chosen.services {
+                    let account = svc.number();
+                    let own = local.iter().filter(|(a, _)| *a == account);
+                    let shown: Vec<u64> = own.map(|(_, h)| h.thrid).collect();
+                    let hits = svc.search_server(q, room as u32, &shown).await;
+                    found.push((account, hits));
+                }
+                let mut lists = Vec::new();
+                for (account, hits) in found {
+                    let hits = chosen.check(account, hits).unwrap_or_default();
+                    lists.push(hits.into_iter().map(|h| (account, h)).collect());
+                }
+                let server: Vec<Hit> = merge::by_date(lists, |(_, h)| h.date, room);
                 if !server.is_empty() {
                     println!("-- From Gmail --");
                     server.iter().for_each(print);
                 }
             }
+            chosen.end()?;
         }
         "health" => {
-            let h = MailService::open(&dir)?.health()?;
-            match h.last_success_at {
-                Some(t) => println!("last sync:      {}", fmt_date(t)),
-                None => println!("last sync:      never"),
+            let mut chosen = Chosen::open(&dir, rest)?;
+            let several = chosen.several;
+            for (account, email, h) in
+                chosen.each(|svc| Ok((svc.number(), svc.email().to_owned(), svc.health()?)))
+            {
+                if several {
+                    println!("account {account}: {email}");
+                }
+                match h.last_success_at {
+                    Some(t) => println!("last sync:      {}", fmt_date(t)),
+                    None => println!("last sync:      never"),
+                }
+                println!("pending bodies: {}", h.pending_bodies);
+                println!("pending ops:    {}", h.pending_ops);
+                println!("failed ops:     {}", h.failed_ops);
+                println!("warning:        {}", h.warning.as_deref().unwrap_or("none"));
             }
-            println!("pending bodies: {}", h.pending_bodies);
-            println!("pending ops:    {}", h.pending_ops);
-            println!("failed ops:     {}", h.failed_ops);
-            println!("warning:        {}", h.warning.as_deref().unwrap_or("none"));
+            chosen.end()?;
         }
         _ => return Err(Failure::Usage),
     }
     Ok(())
 }
 
-async fn sync(svc: &MailService<roligmail_core::session::Session>, once: bool) -> Result<()> {
+/// Syncs each account over its own connection and into its own database.
+async fn sync(mut chosen: Chosen, once: bool) -> std::result::Result<(), Failure> {
+    let services = std::mem::take(&mut chosen.services);
     if once {
-        let r = svc.sync_once().await?;
-        println!(
-            "{} new, {} changed, {} removed",
-            r.new.len(),
-            r.changed.len(),
-            r.removed.len()
-        );
-        return Ok(());
+        for svc in services {
+            let account = svc.number();
+            let report = svc.sync_once().await;
+            if let Some(r) = chosen.check(account, report) {
+                println!(
+                    "{}{} new, {} changed, {} removed",
+                    chosen.tag(account),
+                    r.new.len(),
+                    r.changed.len(),
+                    r.removed.len()
+                );
+            }
+        }
+        return chosen.end();
     }
+    let mut running = JoinSet::new();
+    for svc in services {
+        let account = svc.number();
+        let tag = chosen.tag(account);
+        running.spawn(async move { (account, keep_syncing(&svc, &tag).await) });
+    }
+    while let Some(ended) = running.join_next().await {
+        let (account, result) = ended.expect("syncing does not panic");
+        chosen.check(account, result);
+    }
+    chosen.end()
+}
+
+/// Until Ctrl-C.
+async fn keep_syncing(svc: &Service, tag: &str) -> Result<()> {
     let mut events = svc.subscribe();
     let handle = svc.start_sync()?;
-    println!("Syncing. Ctrl-C to stop.");
+    println!("{tag}Syncing. Ctrl-C to stop.");
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
@@ -238,7 +419,7 @@ async fn sync(svc: &MailService<roligmail_core::session::Session>, once: bool) -
                     for id in ids {
                         if let Ok(m) = svc.get_message(id) {
                             println!(
-                                "new: {} | {}",
+                                "{tag}new: {} | {}",
                                 clip(&term_line(&m.from.raw), 28),
                                 term_line(&m.subject)
                             );
@@ -247,18 +428,18 @@ async fn sync(svc: &MailService<roligmail_core::session::Session>, once: bool) -
                 }
                 Ok(CoreEvent::SyncStatus(h)) => {
                     if let Some(w) = h.warning {
-                        println!("warning: {w}");
+                        println!("{tag}warning: {w}");
                     }
                 }
-                Ok(CoreEvent::AuthRequired) => println!("Sign-in expired. {SIGN_IN}"),
+                Ok(CoreEvent::AuthRequired) => println!("{tag}Sign-in expired. {SIGN_IN}"),
                 Ok(CoreEvent::OpFailed { kind, subject, .. }) => {
-                    println!("Action failed ({kind}): {}", term_line(&subject))
+                    println!("{tag}Action failed ({kind}): {}", term_line(&subject))
                 }
                 Ok(CoreEvent::SendFailed { reason, .. }) => {
-                    println!("Send failed: {}", term_line(&reason))
+                    println!("{tag}Send failed: {}", term_line(&reason))
                 }
                 Ok(CoreEvent::SendRetrying { reason, .. }) => {
-                    println!("Not sent yet, will retry: {}", term_line(&reason))
+                    println!("{tag}Not sent yet, will retry: {}", term_line(&reason))
                 }
                 Ok(CoreEvent::Sent { .. } | CoreEvent::OutboxChanged | CoreEvent::DraftsChanged)
                 | Ok(CoreEvent::ThreadsChanged(_))
@@ -352,6 +533,25 @@ mod tests {
         assert_eq!(fmt_date(0), "1970-01-01 01:00");
         assert_eq!(fmt_date(1_767_225_600), "2026-01-01 01:00");
         assert_eq!(fmt_date(837_596_665), "1996-07-17 11:44"); // summer time
+    }
+
+    #[test]
+    fn a_mistyped_account_is_never_read_as_all_accounts() {
+        let wanted = |line: &str| {
+            let args: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            wanted(&args).map(|w| w.map(str::to_owned)).ok()
+        };
+        assert_eq!(wanted("--once"), Some(None));
+        assert_eq!(wanted("--account 2 --once"), Some(Some("2".into())));
+        for bad in [
+            "--account",
+            "--account --once",
+            "--account=2",
+            "--accounts 2",
+            "--account 1 --account 2",
+        ] {
+            assert_eq!(wanted(bad), None, "{bad}");
+        }
     }
 
     #[test]

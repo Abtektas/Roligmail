@@ -84,8 +84,8 @@ Planned features and jobs to pick up are in the roadmap, under
 - Several accounts: no second real account was tried yet, nor the Keychain with
   two. Adding, switching and removing an account, choosing the sender of a new
   mail, the account in a notification, the settings of each account, and the
-  common lists and search under "All accounts" have automated tests with made-up
-  mail only.
+  common lists and search under "All accounts", and the accounts in the MCP server
+  and `mailctl`, have automated tests with made-up mail only.
 - The built Mac app since the work on Linux and Microsoft 365: on macOS the
   automated tests ran, and the app of release 0.1.0 started.
 - Whether the fix for quiet Gmail connections stops the dropped connections seen
@@ -165,8 +165,6 @@ Planned features and jobs to pick up are in the roadmap, under
 - The MCP server warns when the body it gives has words that the HTML does not
   have or hides. It knows the usual ways to hide text, not all of them: tiny
   letters and letters in the colour of the background are not noticed.
-- The MCP server and `mailctl` read the first account only. If it is removed, they
-  find no mail, also if there is another account.
 - A newer version upgrades the database, and older versions cannot open it then.
   Roligmail keeps a copy from before the upgrade as `mail.db.bak`.
 
@@ -321,7 +319,12 @@ cargo run -p mailctl -- list --view inbox --limit 20
 cargo run -p mailctl -- show <thread-id>
 cargo run -p mailctl -- search istanbul
 cargo run -p mailctl -- health
+cargo run -p mailctl -- accounts        # the number and address of each account
 ```
+
+With several accounts, a command covers all of them; `--account <number or address>`
+picks one. A thread id starts with the number of its account, such as `2-1234`.
+`login` with a new address adds an account.
 
 The refresh token or app password is kept in the macOS Keychain (service
 `mailclient`). `mailctl` also uses the sign-in made in the app.
@@ -332,7 +335,8 @@ ever part of this repository.
 
 `roligmail-mcp` gives an MCP client three read-only tools: `search_mail`,
 `read_thread` and `list_attachments`. It opens the database the app has synced,
-read-only, and never writes, sends or uses the network. Tools, limits and the
+read-only, and never writes, sends or uses the network. It covers every account
+of the app. Tools, limits and the
 threat model are in [docs/f5-mcp.md](docs/f5-mcp.md).
 
 Mail you let a model read is sent to that model's provider, and a mail can try

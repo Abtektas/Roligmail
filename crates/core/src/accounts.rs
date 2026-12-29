@@ -140,6 +140,17 @@ pub fn list(data_dir: &Path) -> Vec<(AccountNo, String)> {
     numbers(data_dir).into_iter().filter_map(read).collect()
 }
 
+/// The account that `wanted` names: a number, or an address as in [`list`].
+pub fn find(data_dir: &Path, wanted: &str) -> Option<AccountNo> {
+    if let Ok(number) = wanted.parse() {
+        let number = AccountNo::new(number)?;
+        return numbers(data_dir).contains(&number).then_some(number);
+    }
+    let mut accounts = list(data_dir).into_iter();
+    let same = |email: &str| mailbox_key(email) == mailbox_key(wanted);
+    accounts.find_map(|(number, email)| same(&email).then_some(number))
+}
+
 /// The account that signing in with `email` leads to, and its address as it
 /// is stored. `None`: it is a new account. With `wanted`, only that account
 /// will do.
@@ -390,6 +401,26 @@ mod tests {
 
     fn add(dir: &Path, email: &str) -> u32 {
         take(dir, None, email).unwrap().0.get()
+    }
+
+    #[test]
+    fn an_account_is_found_by_number_or_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        assert_eq!(find(data, "1"), None);
+        add(data, "me@example.test");
+        add(data, "j.doe@gmail.com");
+        for (wanted, number) in [
+            ("1", 1),
+            ("2", 2),
+            ("Me@Example.test", 1),
+            ("jdoe@googlemail.com", 2),
+        ] {
+            assert_eq!(find(data, wanted), Some(no(number)), "{wanted}");
+        }
+        for wanted in ["0", "3", "-1", "", "me", "example.test"] {
+            assert_eq!(find(data, wanted), None, "{wanted}");
+        }
     }
 
     /// Everything in `dir`, at any depth.
