@@ -41,6 +41,8 @@ pub struct Account {
     /// `false`: its mail is on this Mac, but it could not be opened. Signing
     /// in again opens it.
     pub open: bool,
+    /// The user can put labels on its mail.
+    pub labels: bool,
 }
 
 /// What removing an account would lose; see [`roligmail_core::accounts::Unsent`].
@@ -69,9 +71,9 @@ impl From<Show> for roligmail_core::service::Show {
     }
 }
 
-/// The views of the sidebar and the inbox tabs.
-#[derive(Deserialize, Clone, Copy)]
-#[serde(rename_all = "lowercase")]
+/// The views of the sidebar and the inbox tabs: `primary`, …, `label:<name>`.
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(try_from = "String")]
 pub enum ViewName {
     Primary,
     Promotions,
@@ -80,6 +82,27 @@ pub enum ViewName {
     All,
     Spam,
     Trash,
+    Label(String),
+}
+
+impl TryFrom<String> for ViewName {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        if let Some(label) = name.strip_prefix("label:") {
+            return Ok(ViewName::Label(label.to_owned()));
+        }
+        Ok(match name.as_str() {
+            "primary" => ViewName::Primary,
+            "promotions" => ViewName::Promotions,
+            "starred" => ViewName::Starred,
+            "sent" => ViewName::Sent,
+            "all" => ViewName::All,
+            "spam" => ViewName::Spam,
+            "trash" => ViewName::Trash,
+            _ => return Err("unknown view"),
+        })
+    }
 }
 
 impl From<ViewName> for View {
@@ -92,6 +115,7 @@ impl From<ViewName> for View {
             ViewName::All => View::All,
             ViewName::Spam => View::Spam,
             ViewName::Trash => View::Trash,
+            ViewName::Label(name) => View::Label(name),
         }
     }
 }
@@ -419,6 +443,8 @@ pub struct Message {
     pub unread: bool,
     pub starred: bool,
     pub draft: bool,
+    /// Those of the user, not Gmail's own.
+    pub labels: Vec<String>,
 }
 
 impl Message {
@@ -434,6 +460,11 @@ impl Message {
             unread: !m.flags.contains(Flags::SEEN),
             starred: m.flags.contains(Flags::FLAGGED),
             draft: m.labels.iter().any(|l| l == "\\Draft"),
+            labels: m
+                .labels
+                .into_iter()
+                .filter(|l| !l.starts_with('\\'))
+                .collect(),
         }
     }
 }
@@ -759,6 +790,17 @@ mod tests {
         ("star", ActionName::Star, Action::Star),
         ("unstar", ActionName::Unstar, Action::Unstar),
     ];
+
+    #[test]
+    fn view_names() {
+        let view = |json| serde_json::from_str::<ViewName>(json);
+        assert_eq!(view("\"sent\"").unwrap(), ViewName::Sent);
+        assert_eq!(
+            view("\"label:label:a/ş\"").unwrap(),
+            ViewName::Label("label:a/ş".into())
+        );
+        assert!(view("\"Sent\"").is_err());
+    }
 
     #[test]
     fn action_names_round_trip() {

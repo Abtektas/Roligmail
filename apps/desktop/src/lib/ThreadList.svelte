@@ -2,7 +2,7 @@
   import { focusSelected, inOverlay, onOwnButton, typingIn } from './keys';
   import { onDestroy, untrack } from 'svelte';
   import { createVirtualizer } from '@tanstack/svelte-virtual';
-  import { api, scopeOf, type ActionName, type Counts, type Id, type Thread, type View } from './api';
+  import { api, labelOf, scopeOf, type Folder, type ActionName, type Counts, type Id, type Thread, type View } from './api';
   import { menuActions, performReporting, rowActions } from './actions';
   import { ACTION_ICONS } from './actionIcons';
   import { appearance } from './appearance';
@@ -12,6 +12,8 @@
   import { groupByDay } from './dayGroups';
   import { formatRowDate, senderName } from './format';
   import Icon from './Icon.svelte';
+  import LabelPicker from './LabelPicker.svelte';
+  import { canLabel } from './labels';
   import RowMenu from './RowMenu.svelte';
   import { soon } from './soon';
   import { isInboxView, isNavKey, nextAfterRemoval, nextIndex, removesRow, reselect } from './listNav';
@@ -233,6 +235,9 @@
 
   let menu = $state<{ x: number; y: number; thread: Thread } | null>(null);
 
+  /** The conversation that gets a label. */
+  let labelling = $state<Thread | null>(null);
+
   async function act(t: Thread, action: ActionName) {
     menu = null;
     if (action === 'mark_read' && filtered) kept.add(t.thrid);
@@ -261,7 +266,7 @@
 
 <div class={['list', { hidden: !active }]}>
   <div class="head" data-tauri-drag-region>
-    <h1>{filtered ? strings.unread : inbox ? strings.views.inbox : strings.views[view]}</h1>
+    <h1 title={labelOf(view)}>{filtered ? strings.unread : inbox ? strings.views.inbox : (labelOf(view) ?? strings.views[view as Folder])}</h1>
     {#if inbox}
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={view === 'primary'} onclick={() => onview('primary')}>
@@ -345,8 +350,19 @@
     y={m.y}
     actions={menuActions(scope, m.thread.unread, m.thread.starred)}
     onpick={(a) => act(m.thread, a)}
+    onlabel={scope === 'mail' && canLabel(m.thread.thrid)
+      ? () => {
+          labelling = m.thread;
+          menu = null;
+        }
+      : undefined}
     onclose={() => (menu = null)}
   />
+{/if}
+
+{#if labelling}
+  {const t = $derived(labelling)}
+  <LabelPicker thrid={t.thrid} subject={t.subject || strings.noSubject} onclose={() => (labelling = null)} />
 {/if}
 
 <style>
@@ -375,6 +391,8 @@
     font-weight: 700;
     letter-spacing: -0.01em;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tabs {
     display: flex;

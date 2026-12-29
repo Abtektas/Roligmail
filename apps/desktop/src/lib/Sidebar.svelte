@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { Account, AccountNo, Counts, Health, Page, View } from './api';
+  import { labelView, type Account, type AccountNo, type Counts, type Health, type Page, type View } from './api';
   import { linux } from './platform';
   import { strings } from './strings';
   import { healthStatus } from './healthStatus';
   import { STAR } from './actionIcons';
+  import { labelTree } from './labels';
 
   let {
     view,
@@ -12,6 +13,8 @@
     onselect,
     page = 'list',
     draftCount = 0,
+    labels = [],
+    onlabels = () => {},
     oncompose = () => {},
     ondrafts = () => {},
     ondiagnostics = () => {},
@@ -30,6 +33,10 @@
     /** What is showing; `view` counts only for `list`. */
     page?: Page;
     draftCount?: number;
+    /** Names of the user's labels. */
+    labels?: string[];
+    /** Lists them, where the sidebar has no room for names. */
+    onlabels?: () => void;
     oncompose?: () => void;
     ondrafts?: () => void;
     ondiagnostics?: () => void;
@@ -56,8 +63,11 @@
     all: ['M3 6h18v12H3Z', 'm3 7 9 7 9-7'],
     spam: ['M12 3 2 20h20Z', 'M12 10v4', 'M12 17v.01'],
     trash: ['M4 7h16', 'M9 7V4h6v3', 'm6 7 1 13h10l1-13'],
+    label: ['M4 4h8l8.5 8.5-8 8L4 12Z', 'M8.5 8.5v.01'],
     settings: ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9', 'M15 5v4', 'M9 15v4'],
   };
+
+  const rows = $derived(labelTree(labels));
 
   const status = $derived(health ? healthStatus(health, Date.now() / 1000) : '');
 </script>
@@ -102,6 +112,20 @@
   {@render item('all', strings.views.all, page === 'list' && view === 'all', () => onselect('all'))}
   {@render item('spam', strings.views.spam, page === 'list' && view === 'spam', () => onselect('spam'), counts?.spam)}
   {@render item('trash', strings.views.trash, page === 'list' && view === 'trash', () => onselect('trash'))}
+  {#if labels.length}
+    <div class="names" role="group" aria-label={strings.labels.title}>
+      <h2>{strings.labels.title}</h2>
+      {#each rows as l (l.name)}
+        {const current = $derived(page === 'list' && view === labelView(l.name))}
+        <button class="item name" aria-current={current ? 'page' : undefined} aria-label={l.name} title={l.name} style:padding-left="{12 + 12 * Math.min(l.depth, 4)}px" onclick={() => onselect(labelView(l.name))}>
+          <span class="label">{l.short}</span>
+        </button>
+      {/each}
+    </div>
+    <div class="pick">
+      {@render item('label', strings.labels.title, page === 'list' && view.startsWith('label:'), onlabels)}
+    </div>
+  {/if}
   <div class="rest" data-tauri-drag-region></div>
   {@render item('settings', strings.settings, page === 'settings', onsettings)}
   <button
@@ -222,6 +246,30 @@
   .item[aria-current='page'] small {
     color: var(--ink2);
   }
+  /* Many labels scroll on their own, so that Settings stays in reach. */
+  .names {
+    flex: 0 1 auto;
+    min-height: 130px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 10px;
+    overflow: hidden auto;
+  }
+  .names h2 {
+    margin: 0;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mute);
+  }
+  .item.name {
+    height: 30px;
+    font-size: 13.5px;
+  }
+  .pick {
+    display: none;
+  }
   .rest {
     flex: 1;
   }
@@ -270,6 +318,12 @@
       right: 3px;
       font-size: 10px;
       font-weight: 600;
+    }
+    .names {
+      display: none;
+    }
+    .pick {
+      display: grid;
     }
     .rest {
       min-height: 0;

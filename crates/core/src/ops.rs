@@ -301,6 +301,8 @@ fn kind_name(kind: OpKind) -> &'static str {
         OpKind::SetSeen(false) => "unseen",
         OpKind::SetStarred(true) => "star",
         OpKind::SetStarred(false) => "unstar",
+        OpKind::SetLabel(true) => "label",
+        OpKind::SetLabel(false) => "unlabel",
     }
 }
 
@@ -359,6 +361,10 @@ async fn run_op(
             "delete forever only in Trash or Spam".into(),
         ));
     }
+    if op.kind == OpKind::SetLabel(true) {
+        // It may be new, or deleted in Gmail since the last sync.
+        imap.create_label(label_of(op)?).await?;
+    }
     for (src, _, msgs) in groups {
         let info = imap.select(src).await?;
         let group = Group {
@@ -367,9 +373,11 @@ async fn run_op(
             uidvalidity: info.uidvalidity,
         };
         match op.kind {
-            OpKind::Archive | OpKind::Unarchive | OpKind::SetSeen(_) | OpKind::SetStarred(_) => {
-                run_store(imap, op, &group, &mut out).await?
-            }
+            OpKind::Archive
+            | OpKind::Unarchive
+            | OpKind::SetSeen(_)
+            | OpKind::SetStarred(_)
+            | OpKind::SetLabel(_) => run_store(imap, op, &group, &mut out).await?,
             OpKind::DeleteForever => run_delete(imap, &group).await?,
             _ => run_move(imap, &mut *store, acct, op, &group, &mut out).await?,
         }
@@ -392,14 +400,21 @@ impl Group<'_> {
 }
 
 /// Label or flag change in the selected folder.
-async fn store_step(imap: &mut impl ImapOps, kind: OpKind, uids: &[u32]) -> Result<Vec<u32>> {
-    match kind {
+async fn store_step(imap: &mut impl ImapOps, op: &Op, uids: &[u32]) -> Result<Vec<u32>> {
+    match op.kind {
         OpKind::Archive => imap.store_labels(uids, false, &[INBOX]).await,
         OpKind::Unarchive => imap.store_labels(uids, true, &[INBOX]).await,
         OpKind::SetSeen(seen) => imap.store_flags(uids, seen, Flags::SEEN).await,
         OpKind::SetStarred(on) => imap.store_flags(uids, on, Flags::FLAGGED).await,
+        OpKind::SetLabel(on) => imap.store_labels(uids, on, &[label_of(op)?]).await,
         _ => Ok(Vec::new()),
     }
+}
+
+fn label_of(op: &Op) -> Result<&str> {
+    op.label
+        .as_deref()
+        .ok_or_else(|| CoreError::Refused("no label named".into()))
 }
 
 async fn run_store(
@@ -421,7 +436,7 @@ async fn run_store(
     let mut answered = Vec::new();
     if !known.is_empty() {
         let uids: Vec<u32> = known.iter().map(|k| k.1).collect();
-        answered = store_step(imap, op.kind, &uids).await?;
+        answered = store_step(imap, op, &uids).await?;
     }
     // The rest: find them by message id, then act on what was found.
     let mut found: Vec<(&Prior, u32)> = Vec::new();
@@ -439,7 +454,7 @@ async fn run_store(
     }
     if !found.is_empty() {
         let uids: Vec<u32> = found.iter().map(|f| f.1).collect();
-        let answered = store_step(imap, op.kind, &uids).await?;
+        let answered = store_step(imap, op, &uids).await?;
         for (p, uid) in found {
             if answered.contains(&uid) {
                 out.uids.push((p.gm_msgid, p.folder, uid));

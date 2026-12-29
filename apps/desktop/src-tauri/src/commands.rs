@@ -76,13 +76,21 @@ fn client_secret() -> Option<PathBuf> {
 /// Every account on this Mac, in order.
 #[tauri::command(async)]
 pub fn accounts(state: State<'_, AppState>) -> Vec<dto::Account> {
-    let account = |(number, email)| dto::Account {
-        number,
-        email,
-        open: state.service(number).is_some(),
+    let account = |(number, email)| {
+        let svc = state.service(number);
+        dto::Account {
+            number,
+            email,
+            open: svc.is_some(),
+            labels: svc.is_some_and(|s| can_label(&s)),
+        }
     };
     let all = accounts::list(state.data_dir());
     all.into_iter().map(account).collect()
+}
+
+fn can_label(svc: &Service) -> bool {
+    svc.can_label().unwrap_or(false)
 }
 
 fn account_of(svc: &Service) -> dto::Account {
@@ -90,6 +98,7 @@ fn account_of(svc: &Service) -> dto::Account {
         number: svc.number(),
         email: svc.email().to_owned(),
         open: true,
+        labels: can_label(svc),
     }
 }
 
@@ -297,8 +306,8 @@ pub fn list_threads(
     let limit = limit.min(1000);
     let list = |svc: &Service, after, keep: Option<Vec<u64>>| -> CmdResult<Vec<dto::Thread>> {
         let rows = match keep {
-            Some(keep) => svc.list_unread_threads(view.into(), &keep, after, limit),
-            None => svc.list_threads(view.into(), after, limit),
+            Some(keep) => svc.list_unread_threads(view.clone().into(), &keep, after, limit),
+            None => svc.list_threads(view.clone().into(), after, limit),
         };
         let row = |t| dto::Thread::new(svc.number(), t);
         Ok(rows.map_err(err)?.into_iter().map(row).collect())
@@ -365,6 +374,27 @@ pub fn act(
 pub fn star(state: State<'_, AppState>, msgid: MailId, on: bool) -> CmdResult<()> {
     let (svc, id) = of(&state, msgid)?;
     svc.star(id, on).map_err(err)
+}
+
+/// The user's labels that have mail, sorted.
+#[tauri::command]
+pub fn labels(state: State<'_, AppState>, account: AccountNo) -> CmdResult<Vec<String>> {
+    svc(&state, account)?.labels().map_err(err)
+}
+
+/// Puts a label on a conversation or takes it off; a new name makes the
+/// label. Returns the undo token.
+#[tauri::command]
+pub fn set_label(
+    state: State<'_, AppState>,
+    thrid: MailId,
+    label: String,
+    on: bool,
+) -> CmdResult<Vec<RowId>> {
+    let (svc, id) = of(&state, thrid)?;
+    let UndoToken(ops) = svc.set_label(id, &label, on).map_err(err)?;
+    let op = |id| InAccount::new(thrid.account, id);
+    Ok(ops.into_iter().map(op).collect())
 }
 
 /// Nothing is undone when the token mixes accounts: no action gives such one.

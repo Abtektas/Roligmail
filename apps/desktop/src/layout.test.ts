@@ -33,7 +33,7 @@ const withMessage = (id: string) => ({
   subject: `Opened ${id}`,
   scope: 'mail' as const,
   messages: [
-    { msgid: `m${id}`, from: { name: 'Writer', address: 'w@example.com', raw: '' }, to: [], cc: [], date: now, snippet: null, hasAttachments: false, unread: false, starred: false, draft: false },
+    { msgid: `m${id}`, from: { name: 'Writer', address: 'w@example.com', raw: '' }, to: [], cc: [], date: now, snippet: null, hasAttachments: false, unread: false, starred: false, labels: [], draft: false },
   ],
 });
 
@@ -72,7 +72,7 @@ beforeEach(() => {
   // jsdom lays nothing out, and the list shows only rows that fit its height.
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(340);
-  vi.spyOn(api, 'accounts').mockResolvedValue([{ number: 1, email: 'u@example.com', open: true }]);
+  vi.spyOn(api, 'accounts').mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: true }]);
   vi.spyOn(api, 'settings').mockResolvedValue([{ ...defaults, appearance: look }, { login: false, loginPossible: false, language: 'en', version: '0.1.0', updates: true }]);
   vi.spyOn(api, 'health').mockResolvedValue({
     lastSuccessAt: null,
@@ -402,4 +402,87 @@ test('a_covered_page_or_hit_comes_back_after_the_search_shortcut', async () => {
   await fireEvent.keyDown(document.body, { key: 'Escape' });
   await flush();
   expect(title()).toBeUndefined();
+});
+
+describe('labels', () => {
+  const { labels: text } = strings;
+  let on: string[];
+  const setLabel = () => vi.mocked(api.setLabel);
+  beforeEach(() => {
+    on = ['Work'];
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new Event('close'));
+    };
+    vi.spyOn(api, 'labels').mockResolvedValue(['Bills', 'Work']);
+    vi.spyOn(api, 'setLabel').mockResolvedValue(['9']);
+    vi.spyOn(api, 'loadBody').mockResolvedValue({ remoteCount: 0, spam: false, attachments: [], summaryRoom: null, security: null });
+    vi.mocked(api.getThread).mockImplementation(async (id) => {
+      const thread = withMessage(id);
+      return { ...thread, messages: thread.messages.map((m) => ({ ...m, labels: on })) };
+    });
+  });
+  const pick = async (typed: string) => {
+    const field = screen.getByRole('combobox', { name: text.choose });
+    await fireEvent.input(field, { target: { value: typed } });
+    await fireEvent.keyDown(field, { key: 'Enter' });
+    await flush();
+  };
+
+  test('the_sidebar_shows_the_mail_of_a_label', async () => {
+    render(App);
+    await flush();
+    await fireEvent.click(screen.getByRole('button', { name: 'Bills' }));
+    await flush();
+    expect(api.listThreads).toHaveBeenLastCalledWith('label:Bills', null, 100, null);
+    expect(screen.getByRole('heading', { level: 1, name: 'Bills' })).toBeTruthy();
+  });
+
+  test('a_label_is_put_on_taken_off_and_made', async () => {
+    const undo = vi.spyOn(api, 'undo').mockResolvedValue();
+    render(App);
+    await flush();
+    await fireEvent.click(row(1));
+    await flush();
+    const open = () => fireEvent.click(screen.getByRole('button', { name: text.set })).then(flush);
+    await open();
+    await pick('bil');
+    expect(setLabel()).toHaveBeenLastCalledWith('1', 'Bills', true);
+    await fireEvent.click(screen.getByRole('button', { name: strings.undo }));
+    expect(undo).toHaveBeenLastCalledWith(['9']);
+    await open();
+    // Exactly a known name, in another case: no second one is offered.
+    await pick('work');
+    expect(setLabel()).toHaveBeenLastCalledWith('1', 'Work', false);
+    await open();
+    await pick(' Boat house ');
+    expect(setLabel()).toHaveBeenLastCalledWith('1', 'Boat house', true);
+    await fireEvent.click(screen.getByRole('button', { name: text.remove('Work') }));
+    expect(setLabel()).toHaveBeenLastCalledWith('1', 'Work', false);
+    expect(setLabel()).toHaveBeenCalledTimes(4);
+  });
+
+  test('a_row_gets_a_label_from_its_menu', async () => {
+    render(App);
+    await flush();
+    await fireEvent.contextMenu(row(1));
+    await fireEvent.click(screen.getByRole('menuitem', { name: text.set }));
+    await flush();
+    await pick('bills');
+    expect(setLabel()).toHaveBeenLastCalledWith('1', 'Bills', true);
+  });
+
+  test('folders_of_microsoft_show_but_cannot_be_set', async () => {
+    vi.mocked(api.accounts).mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
+    render(App);
+    await flush();
+    await fireEvent.click(row(1));
+    await flush();
+    expect(within(screen.getByRole('list', { name: text.title })).getByText('Work')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: text.set })).toBeNull();
+    expect(screen.queryByRole('button', { name: text.remove('Work') })).toBeNull();
+  });
 });

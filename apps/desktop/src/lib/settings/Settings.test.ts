@@ -44,7 +44,7 @@ const flush = async () => {
 
 beforeEach(() => {
   saved = structuredClone(defaults);
-  accounts.set([{ number: 1, email: 'u@example.com', open: true }]);
+  accounts.set([{ number: 1, email: 'u@example.com', open: true, labels: true }]);
   vi.spyOn(api, 'health').mockResolvedValue(healthy);
   vi.spyOn(api, 'settings').mockImplementation(async () => [saved, { login: false, loginPossible: true, language: 'tr', version: '0.1.0', updates: true }]);
   vi.spyOn(api, 'changeSettings').mockImplementation(async (change) => {
@@ -221,8 +221,8 @@ test('arrow_keys_go_through_the_tabs', async () => {
 
 describe('two accounts', () => {
   const both = [
-    { number: 1, email: 'a@x.no', open: true },
-    { number: 2, email: 'b@x.no', open: true },
+    { number: 1, email: 'a@x.no', open: true, labels: true },
+    { number: 2, email: 'b@x.no', open: true, labels: true },
   ];
   beforeEach(() => accounts.set(both));
 
@@ -275,8 +275,8 @@ describe('two accounts', () => {
 describe('accounts', () => {
   const words = strings.accounts;
   const all = [
-    { number: 1, email: 'a@x.no', open: true },
-    { number: 2, email: 'b@x.no', open: false },
+    { number: 1, email: 'a@x.no', open: true, labels: true },
+    { number: 2, email: 'b@x.no', open: false, labels: true },
   ];
   const remove = async (email: string) => {
     await fireEvent.click(screen.getByRole('button', { name: `${words.remove}: ${email}` }));

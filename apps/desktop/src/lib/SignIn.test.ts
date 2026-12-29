@@ -22,7 +22,7 @@ afterEach(() => vi.restoreAllMocks());
 
 test('without_a_google_client_file_the_app_password_is_asked_for', async () => {
   vi.spyOn(api, 'signInWays').mockResolvedValue({ google: false, appPassword: false, microsoft: null });
-  const signIn = vi.spyOn(api, 'signInAppPassword').mockResolvedValue({ number: 1, email: 'u@example.com', open: true });
+  const signIn = vi.spyOn(api, 'signInAppPassword').mockResolvedValue({ number: 1, email: 'u@example.com', open: true, labels: true });
   const onsignedin = vi.fn();
   render(SignIn, { onsignedin });
   await flush();
@@ -32,7 +32,7 @@ test('without_a_google_client_file_the_app_password_is_asked_for', async () => {
   await type(text.password, 'abcd efgh ijkl mnop');
   await submit();
   expect(signIn).toHaveBeenCalledWith(null, 'u@example.com', 'abcd efgh ijkl mnop');
-  expect(onsignedin).toHaveBeenCalledWith({ number: 1, email: 'u@example.com', open: true });
+  expect(onsignedin).toHaveBeenCalledWith({ number: 1, email: 'u@example.com', open: true, labels: true });
   expect(screen.getByLabelText<HTMLInputElement>(text.password).value).toBe('');
 });
 
@@ -136,7 +136,7 @@ test('microsoft_is_asked_with_the_registration_of_the_organisation', async () =>
   expect(signIn).toHaveBeenCalledWith(null, { client: 'app-id', tenant: 'company.example' });
   expect(screen.getByRole('alert').textContent).toBe(strings.needsAdmin('65001'));
 
-  const account = { number: 1, email: 'u@company.example', open: true };
+  const account = { number: 1, email: 'u@company.example', open: true, labels: true };
   signIn.mockResolvedValueOnce(account);
   await fireEvent.click(screen.getByText(strings.microsoft.submit));
   await flush();

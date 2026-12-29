@@ -767,6 +767,11 @@ impl Store {
         Ok(())
     }
 
+    /// The user's labels that have mail, sorted; not Gmail's own.
+    pub fn labels(&self, acct: AccountId) -> Result<Vec<String>> {
+        threads::labels(&self.conn, acct)
+    }
+
     /// Thread ids of the given messages, deduplicated.
     pub fn thread_ids(&self, acct: AccountId, gm_msgids: &[u64]) -> Result<Vec<u64>> {
         let mut stmt = self.conn.prepare_cached(

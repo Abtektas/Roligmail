@@ -35,7 +35,7 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 
 ### Wanted, without a plan
 
-- Labels: show, set and create them. The core already syncs and stores Gmail's labels; the window does not show them.
+- Labels: rename and delete them, their colours, and moving mail to a folder of Microsoft 365.
 - Filters that sort new mail.
 - Microsoft 365: mails of more than 3 MB, which need an upload session of Microsoft Graph (`MAX_MIME` in `crates/core/src/microsoft/mod.rs`), and shared mailboxes.
 - Choosing another sender address of the same account.

@@ -18,7 +18,7 @@ usage: mailctl <command>
   accounts
   login --client <client_secret.json> [--account <account>]
   sync [--once] [--account <account>]
-  list [--view inbox|promotions|starred|sent|spam|trash|all] [--limit 20] [--account <account>]
+  list [--view inbox|promotions|starred|sent|spam|trash|all|label:<name>] [--limit 20] [--account <account>]
   show <thread-id>
   search <query> [--limit 20] [--account <account>]
   health [--account <account>]
@@ -234,7 +234,10 @@ async fn run(args: &[String]) -> std::result::Result<(), Failure> {
                 "spam" => View::Spam,
                 "trash" => View::Trash,
                 "all" => View::All,
-                _ => return Err(Failure::Usage),
+                other => match other.strip_prefix("label:") {
+                    Some(name) if !name.is_empty() => View::Label(name.into()),
+                    _ => return Err(Failure::Usage),
+                },
             };
             let limit = limit(rest)?;
             let mut chosen = Chosen::open(&dir, rest)?;

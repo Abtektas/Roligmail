@@ -155,8 +155,8 @@ test('a_failed_button_keeps_its_message_and_leaves_sync_alone', async () => {
 
 test('each_account_has_its_own_diagnostics', async () => {
   accounts.set([
-    { number: 1, email: 'a@x.no', open: true },
-    { number: 2, email: 'b@x.no', open: true },
+    { number: 1, email: 'a@x.no', open: true, labels: true },
+    { number: 2, email: 'b@x.no', open: true, labels: true },
   ]);
   const sync = vi.spyOn(api, 'syncNow').mockResolvedValue();
   let late = (_: Data) => {};

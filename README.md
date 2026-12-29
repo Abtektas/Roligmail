@@ -18,6 +18,9 @@ so reading, searching and moving between messages never waits on the network.
   and a sync health indicator.
 - Inbox (Primary and Promotions), Starred, Sent, All Mail, Spam and Trash
   views. The Inbox can show only unread mail.
+- Gmail's labels: a view for each, and putting them on a conversation, taking them
+  off and creating new ones, with undo. The folders of Microsoft 365 are listed in
+  the same place, but mail cannot be moved to them yet.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
 - Warning when a link's text and target differ.
@@ -97,6 +100,8 @@ Planned features and jobs to pick up are in the roadmap, under
   on one network. The log would say `IDLE connection failed`.
 - VoiceOver by ear, and the window's place with an external display.
 - A star set in Gmail that shows up here.
+- Labels with a real account: adding, removing and creating one, also with letters
+  such as ş or å in its name. The tests ran against a made-up server.
 - Sending after a sign-in with an app password.
 - Dropping a file on the composer, and "Sign in again" with a real account.
 - Editing a synced draft on a phone.
@@ -114,12 +119,15 @@ Planned features and jobs to pick up are in the roadmap, under
   for Macs with an Intel chip.
 - Microsoft 365: mails and drafts of more than 3 MB, with their attachments, do
   not go out. New mail is looked for every 20 seconds. Shared mailboxes, and an
-  app registration that every organisation can use.
+  app registration that every organisation can use. Moving mail to a folder of
+  one's own.
 - S/MIME: cards with elliptic-curve keys, certificates from a company directory,
   a check whether a certificate was revoked, smart cards on macOS, and search in
   encrypted mail. What was decrypted stays in memory only, so the card is needed
   again after a restart.
-- Labels, and filters like those of Gmail that sort new mail.
+- Filters like those of Gmail that sort new mail. Labels cannot be renamed,
+  deleted or given a colour here, one without mail is not listed, and there is no
+  list of the labels of all accounts together.
 - Sending from another address of the same account ("Send mail as" in Gmail). Only
   a draft that was started in Gmail with such an address keeps it.
 - The window in other languages than English.

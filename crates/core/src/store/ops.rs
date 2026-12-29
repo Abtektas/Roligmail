@@ -7,6 +7,7 @@
 
 use super::{Flags, Store, delete_message_row, labels_of, set_labels, threads, write_tx};
 use crate::events::short_error;
+use crate::gmail::labels;
 use crate::{AccountId, CoreError, FolderId, Result};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,8 @@ pub enum OpKind {
     DeleteForever,
     SetSeen(bool),
     SetStarred(bool),
+    /// Adds or removes the label that the op names.
+    SetLabel(bool),
 }
 
 impl OpKind {
@@ -60,6 +63,8 @@ impl OpKind {
             OpKind::SetSeen(false) => "unseen",
             OpKind::SetStarred(true) => "star",
             OpKind::SetStarred(false) => "unstar",
+            OpKind::SetLabel(true) => "label",
+            OpKind::SetLabel(false) => "unlabel",
         }
     }
 
@@ -76,6 +81,8 @@ impl OpKind {
             "unseen" => OpKind::SetSeen(false),
             "star" => OpKind::SetStarred(true),
             "unstar" => OpKind::SetStarred(false),
+            "label" => OpKind::SetLabel(true),
+            "unlabel" => OpKind::SetLabel(false),
             other => return Err(CoreError::Parse(format!("unknown op kind {other:?}"))),
         })
     }
@@ -141,6 +148,8 @@ pub struct Op {
     /// `\Inbox` in the labels only where it belongs). `messages` stays the
     /// state to revert to on failure. Empty for other ops.
     pub targets: Vec<Prior>,
+    /// For [`OpKind::SetLabel`]: the label.
+    pub label: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -151,6 +160,8 @@ struct Payload {
     exact: bool,
     #[serde(default)]
     targets: Vec<Prior>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
 }
 
 /// `kv` key holding the last op id handed out.
@@ -184,12 +195,14 @@ pub(crate) fn enqueue_op(
     thrid: u64,
     messages: &[Prior],
     targets: Option<&[Prior]>,
+    label: Option<&str>,
 ) -> Result<OpId> {
     let payload = serde_json::to_string(&Payload {
         thrid,
         messages: messages.to_vec(),
         exact: targets.is_some(),
         targets: targets.unwrap_or_default().to_vec(),
+        label: label.map(str::to_owned),
     })
     .map_err(|e| CoreError::Parse(format!("op payload: {e}")))?;
     let id = next_op_id(tx)?;
@@ -212,7 +225,7 @@ impl Store {
         messages: &[Prior],
     ) -> Result<OpId> {
         let tx = write_tx(&mut self.conn)?;
-        let id = enqueue_op(&tx, acct, kind, thrid, messages, None)?;
+        let id = enqueue_op(&tx, acct, kind, thrid, messages, None, None)?;
         tx.commit()?;
         Ok(id)
     }
@@ -265,6 +278,7 @@ impl Store {
                         attempts,
                         exact: p.exact,
                         targets: p.targets,
+                        label: p.label,
                     })
                 });
             ops.push(parsed.map_err(|e| (id, e)));
@@ -453,6 +467,7 @@ pub(super) struct UndoEntry {
     kind: OpKind,
     thrid: u64,
     messages: Vec<Prior>,
+    label: Option<String>,
 }
 
 const UNDO_LOG_MAX: usize = 32;
@@ -467,6 +482,7 @@ fn inverse(kind: OpKind) -> Option<OpKind> {
         OpKind::NotSpam => OpKind::Spam,
         OpKind::SetSeen(b) => OpKind::SetSeen(!b),
         OpKind::SetStarred(b) => OpKind::SetStarred(!b),
+        OpKind::SetLabel(b) => OpKind::SetLabel(!b),
         OpKind::DeleteForever => return None,
     })
 }
@@ -629,6 +645,7 @@ fn apply_local(
     kind: OpKind,
     rows: &[Picked],
     exact: Option<&[Prior]>,
+    label: Option<&str>,
 ) -> Result<()> {
     for p in rows {
         let row = p.row;
@@ -680,6 +697,14 @@ fn apply_local(
                     add_label(tx, acct, row, "\\Starred")?;
                 } else {
                     remove_label(tx, acct, row, "\\Starred")?;
+                }
+            }
+            OpKind::SetLabel(on) => {
+                let name = label.ok_or(CoreError::NotFound)?;
+                if on {
+                    add_label(tx, acct, row, name)?;
+                } else {
+                    remove_label(tx, acct, row, name)?;
                 }
             }
         }
@@ -743,7 +768,7 @@ impl Store {
             _ => pick_in_folder(&tx, acct, thrid, folder)?,
         };
         keep_changing(&mut picked, kind);
-        let applied = queue_local(&tx, acct, kind, thrid, &picked, None)?;
+        let applied = queue_local(&tx, acct, kind, thrid, &picked, None, None)?;
         tx.commit()?;
         self.remember(applied.1);
         Ok(applied.0)
@@ -754,7 +779,7 @@ impl Store {
     pub fn apply_mark_read_all(&mut self, acct: AccountId, thrid: u64) -> Result<Applied> {
         let tx = write_tx(&mut self.conn)?;
         let picked = pick_unread_in_thread(&tx, acct, thrid)?;
-        let applied = queue_local(&tx, acct, OpKind::SetSeen(true), thrid, &picked, None)?;
+        let applied = queue_local(&tx, acct, OpKind::SetSeen(true), thrid, &picked, None, None)?;
         tx.commit()?;
         self.remember(applied.1);
         Ok(applied.0)
@@ -770,7 +795,38 @@ impl Store {
             Some(p) => thread_of(&tx, p.row)? as u64,
             None => return Ok(Applied::default()),
         };
-        let applied = queue_local(&tx, acct, kind, thrid, &picked, None)?;
+        let applied = queue_local(&tx, acct, kind, thrid, &picked, None, None)?;
+        tx.commit()?;
+        self.remember(applied.1);
+        Ok(applied.0)
+    }
+
+    /// Adds the label `name` to every message of the conversation in All
+    /// Mail, or takes it off. A label that differs from a known one only in
+    /// case is that one, as in Gmail.
+    pub fn apply_label(
+        &mut self,
+        acct: AccountId,
+        thrid: u64,
+        name: &str,
+        on: bool,
+    ) -> Result<Applied> {
+        let name = labels::checked_name(name)?;
+        let known = self.labels(acct)?;
+        let lower = name.to_lowercase();
+        let label = match known.contains(&name) {
+            true => name,
+            false => known
+                .into_iter()
+                .find(|l| l.to_lowercase() == lower)
+                .unwrap_or(name),
+        };
+        let tx = write_tx(&mut self.conn)?;
+        let folder = special_folder(&tx, acct, Scope::Mail.special_use())?;
+        let mut picked = pick_in_folder(&tx, acct, thrid, folder)?;
+        picked.retain(|p| p.prior.labels.contains(&label) != on);
+        let kind = OpKind::SetLabel(on);
+        let applied = queue_local(&tx, acct, kind, thrid, &picked, None, Some(&label))?;
         tx.commit()?;
         self.remember(applied.1);
         Ok(applied.0)
@@ -813,14 +869,20 @@ impl Store {
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            let (state, kind, thrid, messages) = match row {
+            let (state, kind, thrid, messages, label) = match row {
                 Some((state, kind, payload)) => {
                     let p: Payload = serde_json::from_str(&payload)
                         .map_err(|e| CoreError::Parse(format!("op {id} payload: {e}")))?;
-                    (Some(state), OpKind::parse(&kind)?, p.thrid, p.messages)
+                    (
+                        Some(state),
+                        OpKind::parse(&kind)?,
+                        p.thrid,
+                        p.messages,
+                        p.label,
+                    )
                 }
                 None => match self.undo_log.iter().find(|e| e.op == id && e.acct == acct) {
-                    Some(e) => (None, e.kind, e.thrid, e.messages.clone()),
+                    Some(e) => (None, e.kind, e.thrid, e.messages.clone(), e.label.clone()),
                     None => continue,
                 },
             };
@@ -839,7 +901,9 @@ impl Store {
                     if picked.is_empty() {
                         continue;
                     }
-                    let (a, _) = queue_local(&tx, acct, inv, thrid, &picked, Some(&messages))?;
+                    let exact = Some(&messages[..]);
+                    let (a, _) =
+                        queue_local(&tx, acct, inv, thrid, &picked, exact, label.as_deref())?;
                     applied.ops.extend(a.ops);
                     threads_touched.extend(a.threads.iter().map(|t| *t as i64));
                 }
@@ -880,6 +944,7 @@ fn queue_local(
     thrid: u64,
     picked: &[Picked],
     exact: Option<&[Prior]>,
+    label: Option<&str>,
 ) -> Result<(Applied, Option<UndoEntry>)> {
     if picked.is_empty() {
         return Ok((Applied::default(), None));
@@ -889,14 +954,14 @@ fn queue_local(
     for p in picked {
         touched.insert(thread_of(tx, p.row)?);
     }
-    apply_local(tx, acct, kind, picked, exact)?;
+    apply_local(tx, acct, kind, picked, exact, label)?;
     let targets: Option<Vec<Prior>> = exact.map(|e| {
         e.iter()
             .filter(|o| priors.iter().any(|p| p.gm_msgid == o.gm_msgid))
             .cloned()
             .collect()
     });
-    let op = enqueue_op(tx, acct, kind, thrid, &priors, targets.as_deref())?;
+    let op = enqueue_op(tx, acct, kind, thrid, &priors, targets.as_deref(), label)?;
     let threads = refresh_all(tx, acct, &touched)?;
     Ok((
         Applied {
@@ -909,6 +974,7 @@ fn queue_local(
             kind,
             thrid,
             messages: priors,
+            label: label.map(str::to_owned),
         }),
     ))
 }

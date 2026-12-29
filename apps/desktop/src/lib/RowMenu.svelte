@@ -7,12 +7,15 @@
     y,
     actions,
     onpick,
+    onlabel,
     onclose,
   }: {
     x: number;
     y: number;
     actions: ActionName[];
     onpick: (a: ActionName) => void;
+    /** Chooses a label; without it there is no such entry. */
+    onlabel?: () => void;
     onclose: () => void;
   } = $props();
 
@@ -44,6 +47,7 @@
       {strings.actionTips[a]}
     </button>
   {/each}
+  {#if onlabel}<button role="menuitem" onclick={onlabel}>{strings.labels.set}</button>{/if}
 </div>
 
 <style>

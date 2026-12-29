@@ -12,11 +12,11 @@ const now = Math.floor(Date.now() / 1000);
 const appearance = { theme: 'system', density: q.get('density') ?? 'comfortable', textSize: 'normal', mailWidth: 'comfortable' };
 const snippet = 'The board has asked three firms for a price and needs an answer.';
 const names = ['me', 'club', 'work', 'old'];
-let accounts = names.slice(0, Number(q.get('accounts') ?? 1)).map((name, i) => ({ number: i + 1, email: `${name}@x.example`, open: true }));
+let accounts = names.slice(0, Number(q.get('accounts') ?? 1)).map((name, i) => ({ number: i + 1, email: `${name}@x.example`, open: true, labels: i !== 1 }));
 let nextNumber = accounts.length + 1;
 function signIn(number, email) {
   let account = accounts.find((a) => (number ? a.number === number : a.email === email));
-  if (!account) accounts = [...accounts, (account = { number: nextNumber++, email, open: true })];
+  if (!account) accounts = [...accounts, (account = { number: nextNumber++, email, open: true, labels: true })];
   return account;
 }
 const mails = [
@@ -68,6 +68,10 @@ const threads = (account) =>
     };
   });
 
+// In the address: labels=<how many more>.
+const labelled = { '1-1': ['Club'], '1-2': ['Club/Boats', 'Money'], '1-4': ['Books to read this winter, or next summer'], '2-1': ['Archive 2025'] };
+for (let i = 0; i < Number(q.get('labels') ?? 0); i++) (labelled['1-6'] ??= []).push(`Label ${i + 1}`);
+
 const newest = (rows) => rows.sort((a, b) => b.lastDate - a.lastDate);
 
 const found = (from, text) =>
@@ -89,6 +93,7 @@ function thread(id) {
     starred: star,
     snippet,
     hasAttachments: false,
+    labels: labelled[id] ?? [],
   });
   const messages = t.messageCount === 1 ? [message(1, t.starred)] : [message(1, t.starred), message(2, false), message(3, false)];
   return { thrid: id, subject: t.subject, scope: 'mail', messages };
@@ -130,7 +135,12 @@ Object.assign(api, {
   forgetSender: async (number, sender) => void (senders[number] = senders[number].filter((s) => s !== sender)),
   unreadCounts: async (account = shownAccount()) => ({ primary: [...unread].filter((id) => id.startsWith(`${account}-`)).length, promotions: Number(q.get('p') ?? 1823), spam: 0 }),
   listThreads: async (view, _cursor, _limit, keep) =>
-    newest(showing().flatMap(threads)).filter((t) => (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred)),
+    newest(showing().flatMap(threads)).filter((t) => (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred) && (!view.startsWith('label:') || labelled[t.thrid]?.includes(view.slice(6)))),
+  labels: async (account = shownAccount()) => [...new Set(Object.entries(labelled).filter(([id]) => id.startsWith(`${account}-`)).flatMap(([, names]) => names))].sort(),
+  setLabel: async (id, name, on) => {
+    labelled[id] = (labelled[id] ?? []).filter((l) => l !== name).concat(on ? [name] : []);
+    return ['1'];
+  },
   getThread: async (id) => thread(id),
   searchLocal: async (q) => found(showing(), q).slice(0, 4),
   searchServer: async (account, q, _limit, exclude) => {

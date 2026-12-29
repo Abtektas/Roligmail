@@ -7,12 +7,14 @@
   import Palette, { type PaletteItem } from './lib/Palette.svelte';
   import {
     api,
+    labelView,
     onEvent,
     scopeOf,
     showAccount,
     type Account,
     type AccountNo,
     type Counts,
+    type Folder,
     type OfAccount,
     type Page,
     type SyncBusy,
@@ -67,6 +69,7 @@
       counts = null;
       healths = {};
       draftCount = 0;
+      labels = [];
       replying = false;
       palette = null;
       view = 'primary';
@@ -122,6 +125,8 @@
   /** Drafts replace the thread list; Diagnostics and Settings use the reading pane. */
   let page = $state<Page>('list');
   let draftCount = $state(0);
+  /** Of the account that shows; those of all accounts together are not listed. */
+  let labels = $state.raw<string[]>([]);
 
   async function countDrafts() {
     const at = place;
@@ -169,14 +174,20 @@
   /** The list of commands, as it was when it opened. */
   let palette = $state<PaletteItem[] | null>(null);
 
+  function goTo(v: View) {
+    view = v;
+    show('list');
+  }
+
+  const labelItems = () =>
+    labels.map((name) => ({ id: `go-label-${name}`, title: name, hint: strings.labels.show, run: () => goTo(labelView(name)) }));
+  /** The labels alone. */
+  let choosing = $state(false);
+
   function openPalette() {
     const commands = strings.commands;
     const go = (id: string, title: string, run: () => void) => ({ id: `go-${id}`, title, hint: commands.goTo, run });
-    const folder = (v: View) =>
-      go(v, strings.views[v], () => {
-        view = v;
-        show('list');
-      });
+    const folder = (v: Folder) => go(v, strings.views[v], () => goTo(v));
     const msgid = reader?.current();
     const own = msgid ? $custom.commands : [];
     palette = [
@@ -192,6 +203,7 @@
       ...(['primary', 'promotions', 'starred'] as const).map(folder),
       go('drafts', strings.drafts, () => show('drafts')),
       ...(['sent', 'all', 'spam', 'trash'] as const).map(folder),
+      ...labelItems(),
       ...(!all && $openAccounts.length > 1 ? [go('all-accounts', strings.accounts.all, () => showMailOf(account!, true))] : []),
       ...$openAccounts
         .filter((a) => all || a.number !== account?.number)
@@ -226,6 +238,12 @@
     const at = place;
     if (at === undefined) return;
     void countDrafts();
+    if (all || !account) labels = [];
+    else
+      api.labels(account.number).then(
+        (names) => at === place && (labels = names),
+        () => {},
+      );
     const read = async (account: AccountNo) =>
       [await api.unreadCounts(account), { ...(await api.health(account)), account }] as const;
     // One that cannot be read does not hide the others.
@@ -348,6 +366,8 @@
       {health}
       {page}
       {draftCount}
+      {labels}
+      onlabels={() => (choosing = true)}
       accounts={$openAccounts}
       account={account.number}
       {all}
@@ -358,10 +378,7 @@
       ondrafts={() => show('drafts')}
       ondiagnostics={() => show('diagnostics')}
       onsettings={() => show('settings')}
-      onselect={(v) => {
-        view = v;
-        show('list');
-      }}
+      onselect={goTo}
     />
     <main>
       {#each shown as a (a.number)}
@@ -476,6 +493,10 @@
 
 {#if palette}
   <Palette items={palette} onclose={() => (palette = null)} />
+{/if}
+
+{#if choosing}
+  <Palette items={labelItems()} title={strings.labels.title} placeholder={strings.labels.showTitle} none={strings.labels.none} onclose={() => (choosing = false)} />
 {/if}
 
 <CommandHost />

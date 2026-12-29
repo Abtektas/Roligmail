@@ -10,6 +10,8 @@
   import Attachments from './Attachments.svelte';
   import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
+  import LabelPicker from './LabelPicker.svelte';
+  import { canLabel, setLabel } from './labels';
   import LinkDialog from './LinkDialog.svelte';
   import ReplyBox from './ReplyBox.svelte';
   import SecurityBar from './SecurityBar.svelte';
@@ -110,6 +112,7 @@
     return [
       ...answers,
       ...(shown && stars ? [starItem(shown)] : []),
+      ...(labelled ? [item('label', strings.labels.set, () => (labelling = true))] : []),
       ...toolbarActions(scope ?? thread.scope).map((a) => item(a, strings.actionTips[a], () => void act(a))),
     ];
   }
@@ -143,6 +146,7 @@
     hides = {};
     offers = {};
     confirmLink = null;
+    labelling = false;
     untrack(() => scroller && (scroller.scrollTop = 0));
     api.getThread(id).then((t) => {
       if (id !== thrid) return;
@@ -202,6 +206,11 @@
   /** Mail in Spam and Trash gets no star. */
   const stars = $derived((scope ?? thread?.scope) === 'mail');
 
+  const labels = $derived([...new Set(thread?.messages.flatMap((m) => m.labels))].sort((a, b) => a.localeCompare(b)));
+  /** Nor a label. */
+  const labelled = $derived(stars && canLabel(thrid));
+  let labelling = $state(false);
+
   async function star(m: Message) {
     const on = !m.starred;
     const subject = thread?.subject || strings.noSubject;
@@ -254,6 +263,12 @@
           <span class="label">{strings.actionTips[a]}</span>
         </button>
       {/each}
+      {#if labelled}
+        <button class="tool" title={strings.labels.set} aria-label={strings.labels.set} onclick={() => (labelling = true)}>
+          <Icon name="label" />
+          <span class="label">{strings.labels.set}</span>
+        </button>
+      {/if}
       {#if oncommands}
         <button class="tool" title={strings.commands.open} aria-label={strings.commands.title} onclick={oncommands}>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8 4 4-4 4" /><path d="M13 16h5" /></svg>
@@ -265,6 +280,20 @@
     <div class={['page', { full }]}>
       <h1>{thread?.subject || (thread ? strings.noSubject : '')}</h1>
       {#if subject}<p class="subject" dir="auto">{subject}</p>{/if}
+      {#if labels.length}
+        <ul class="labels" aria-label={strings.labels.title}>
+          {#each labels as name (name)}
+            <li>
+              <bdi>{name}</bdi>
+              {#if labelled}
+                <button title={strings.labels.remove(name)} aria-label={strings.labels.remove(name)} onclick={() => setLabel(thrid, name, false, thread?.subject || strings.noSubject)}>
+                  <Icon name="close" />
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
       {#if thread}
         {#each thread.messages as m (m.msgid)}
           {const body = $derived(bodies[m.msgid])}
@@ -406,6 +435,10 @@
   <LinkDialog target={confirmLink} onanswer={answerLink} />
 {/if}
 
+{#if labelling}
+  <LabelPicker {thrid} subject={thread?.subject || strings.noSubject} onclose={() => (labelling = false)} />
+{/if}
+
 <style>
   article {
     height: 100%;
@@ -475,6 +508,46 @@
     letter-spacing: -0.015em;
     overflow-wrap: anywhere;
     text-wrap: balance;
+  }
+  .labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -8px 0 18px;
+    padding: 0;
+    list-style: none;
+  }
+  .labels li {
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 9px;
+    border-radius: 7px;
+    background: var(--field);
+    font-size: 12.5px;
+    color: var(--ink2);
+    overflow-wrap: anywhere;
+  }
+  .labels button {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    margin-right: -7px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mute);
+  }
+  .labels button:hover {
+    color: var(--ink);
+  }
+  .labels :global(.icon) {
+    width: 11px;
+    height: 11px;
   }
   .msg {
     padding: 2px 0 14px;

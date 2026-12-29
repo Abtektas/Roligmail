@@ -20,6 +20,8 @@ export interface Account {
   email: string;
   /** `false`: its mail is here, but it could not be opened. Signing in again opens it. */
   open: boolean;
+  /** The user can put labels on its mail. */
+  labels: boolean;
 }
 
 /** What removing an account would lose: subjects of drafts and of mails that wait to be sent, and a number of actions. */
@@ -52,7 +54,17 @@ export interface Health {
 /** Why the last sync attempt failed; `null` once one succeeds. */
 export type SyncProblem = { kind: 'signed_out' } | { kind: 'keychain'; detail: string } | { kind: 'failed'; detail: string };
 
-export type View = 'primary' | 'promotions' | 'starred' | 'sent' | 'all' | 'spam' | 'trash';
+export type Folder = 'primary' | 'promotions' | 'starred' | 'sent' | 'all' | 'spam' | 'trash';
+/** A label of the user, by its full name (`a/b`). */
+export type LabelView = `label:${string}`;
+export type View = Folder | LabelView;
+
+export const labelView = (name: string): LabelView => `label:${name}`;
+/** The label that `view` shows; `null` for the other views. */
+export const labelOf = (view: View) => (view.startsWith('label:') ? view.slice('label:'.length) : null);
+
+/** The account an id names. */
+export const accountOf = (id: Id): AccountNo => Number(id.split('-')[0]);
 
 /** What the main area shows: the threads of a view, or a page of its own. */
 export type Page = 'list' | 'drafts' | 'diagnostics' | 'settings';
@@ -301,6 +313,8 @@ export interface Message {
   starred: boolean;
   /** Not sent: a draft, here or from another device. */
   draft: boolean;
+  /** Those of the user, not Gmail's own. */
+  labels: string[];
 }
 
 export interface ThreadDetail {
@@ -537,6 +551,10 @@ export const api = {
   getThread: (thrid: Id) => invoke<ThreadDetail>('get_thread', { thrid }),
   star: (msgid: Id, on: boolean) => invoke<void>('star', { msgid, on }),
   act: (thrid: Id, scope: Scope, action: ActionName) => invoke<Id[]>('act', { thrid, scope, action }),
+  /** The user's labels that have mail, sorted. */
+  labels: (account: AccountNo = shown) => invoke<string[]>('labels', { account }),
+  /** On the whole conversation. A new name makes the label. Returns the token for `undo`. */
+  setLabel: (thrid: Id, label: string, on: boolean) => invoke<Id[]>('set_label', { thrid, label, on }),
   undo: (token: Id[]) => invoke<void>('undo', { token }),
   markRead: (thrid: Id) => invoke<void>('mark_read', { thrid }),
   loadBody: (msgid: Id) => invoke<BodyInfo>('load_body', { msgid }),

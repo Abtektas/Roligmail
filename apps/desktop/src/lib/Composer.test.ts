@@ -554,7 +554,7 @@ test('a_quit_saves_the_text_before_it_waits_for_a_file', async () => {
 });
 
 test('with_two_accounts_the_sender_is_shown', async () => {
-  const all = [1, 2].map((number) => ({ number, email: `u${number}@x.com`, open: true }));
+  const all = [1, 2].map((number) => ({ number, email: `u${number}@x.com`, open: true, labels: true }));
   accounts.set([all[0]]);
   const { container } = render(Composer, { draft: { ...emptyDraft(), account: 2 }, onClose: vi.fn() });
   await flush();
@@ -568,8 +568,8 @@ test('with_two_accounts_the_sender_is_shown', async () => {
 
 describe('with two accounts', () => {
   const both = [
-    { number: 1, email: 'a@x.no', open: true },
-    { number: 2, email: 'b@x.no', open: true },
+    { number: 1, email: 'a@x.no', open: true, labels: true },
+    { number: 2, email: 'b@x.no', open: true, labels: true },
   ];
   beforeEach(() => accounts.set(both));
   afterEach(() => accounts.set([]));

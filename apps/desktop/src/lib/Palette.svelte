@@ -20,13 +20,28 @@
 <script lang="ts">
   import { strings } from './strings';
 
-  let { items, onclose }: { items: PaletteItem[]; onclose: () => void } = $props();
+  let {
+    items,
+    onclose,
+    create = () => null,
+    title = strings.commands.title,
+    placeholder = strings.commands.placeholder,
+    none = strings.commands.none,
+  }: {
+    items: PaletteItem[];
+    onclose: () => void;
+    /** One more entry, made from what was typed. */
+    create?: (query: string) => PaletteItem | null;
+    title?: string;
+    placeholder?: string;
+    none?: string;
+  } = $props();
 
   let query = $state('');
   let at = $state(0);
   let dialog: HTMLDialogElement;
   let list = $state<HTMLElement>();
-  const found = $derived(matching(items, query));
+  const found = $derived([...matching(items, query), create(query)].filter((i) => i !== null));
 
   function modal(node: HTMLDialogElement) {
     dialog = node;
@@ -66,7 +81,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
   {@attach modal}
-  aria-label={strings.commands.title}
+  aria-label={title}
   {onclose}
   onclick={(e) => e.target === dialog && dialog.close()}
 >
@@ -76,8 +91,8 @@
       autofocus
       bind:value={query}
       oninput={() => (at = 0)}
-      placeholder={strings.commands.placeholder}
-      aria-label={strings.commands.placeholder}
+      {placeholder}
+      aria-label={placeholder}
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
@@ -85,7 +100,7 @@
       spellcheck="false"
       autocomplete="off"
     />
-    <ul id="palette-list" role="listbox" aria-label={strings.commands.title} bind:this={list}>
+    <ul id="palette-list" role="listbox" aria-label={title} bind:this={list}>
       {#each found as item, i (item.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li id="palette-{item.id}" role="option" aria-selected={i === at} onclick={() => choose(item)}>
@@ -94,7 +109,7 @@
         </li>
       {/each}
     </ul>
-    {#if !found.length}<p>{strings.commands.none}</p>{/if}
+    {#if !found.length}<p>{none}</p>{/if}
   </div>
 </dialog>
 

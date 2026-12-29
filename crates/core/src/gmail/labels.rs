@@ -1,5 +1,6 @@
 //! Gmail label names as they arrive in `X-GM-LABELS`.
 
+use crate::{CoreError, Result};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 
@@ -67,6 +68,75 @@ fn decode_shifted(encoded: &str) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
+/// IMAP modified UTF-7, the reverse of [`decode_mutf7`].
+pub fn encode_mutf7(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut shifted: Vec<u8> = Vec::new();
+    let flush = |out: &mut String, shifted: &mut Vec<u8>| {
+        if !shifted.is_empty() {
+            let encoded = STANDARD_NO_PAD.encode(&*shifted).replace('/', ",");
+            out.push('&');
+            out.push_str(&encoded);
+            out.push('-');
+            shifted.clear();
+        }
+    };
+    for c in s.chars() {
+        if matches!(c, ' '..='~') {
+            flush(&mut out, &mut shifted);
+            out.push(c);
+            if c == '&' {
+                out.push('-');
+            }
+        } else {
+            let mut units = [0u16; 2];
+            for u in c.encode_utf16(&mut units) {
+                shifted.extend(u.to_be_bytes());
+            }
+        }
+    }
+    flush(&mut out, &mut shifted);
+    out
+}
+
+/// Longest name that Gmail takes, in characters.
+const NAME_MAX: usize = 225;
+
+/// Names of Gmail's own labels and folders, in lower case: as a label of the
+/// user they would be refused, or mean something else.
+const RESERVED: &[&str] = &[
+    "inbox",
+    "spam",
+    "trash",
+    "bin",
+    "sent",
+    "drafts",
+    "starred",
+    "important",
+    "unread",
+    "chats",
+    "scheduled",
+    "snoozed",
+    "all mail",
+    "[gmail]",
+    "[google mail]",
+];
+
+/// The name of a label of the user, tidied: no spaces around the parts of
+/// `a/b`. An error if it cannot be one.
+pub fn checked_name(name: &str) -> Result<String> {
+    let parts: Vec<&str> = name.split('/').map(str::trim).collect();
+    let bad = parts.iter().any(|p| p.is_empty())
+        || name.contains(char::is_control)
+        || name.trim_start().starts_with('\\')
+        || name.chars().count() > NAME_MAX
+        || RESERVED.contains(&parts[0].to_lowercase().as_str());
+    if bad {
+        return Err(CoreError::Refused("not a name for a label".into()));
+    }
+    Ok(parts.join("/"))
+}
+
 /// The kind of a Gmail system label, as stored in `labels.system_kind`.
 pub fn system_kind(label: &str) -> Option<&'static str> {
     Some(match label {
@@ -79,4 +149,45 @@ pub fn system_kind(label: &str) -> Option<&'static str> {
         "\\Trash" => "TRASH",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mutf7_there_and_back() {
+        for (plain, encoded) in [
+            ("Work/A b", "Work/A b"),
+            ("R&D", "R&-D"),
+            ("Şş & 日本", "&AV4BXw- &- &ZeVnLA-"),
+            ("a😀", "a&2D3eAA-"),
+        ] {
+            assert_eq!(encode_mutf7(plain), encoded);
+            assert_eq!(decode_mutf7(encoded), plain);
+        }
+    }
+
+    #[test]
+    fn names_of_labels() {
+        assert_eq!(
+            checked_name(" Work / Two words ").unwrap(),
+            "Work/Two words"
+        );
+        assert_eq!(checked_name("Inbox zero").unwrap(), "Inbox zero");
+        for bad in [
+            "",
+            " ",
+            "a//b",
+            "/a",
+            "a/",
+            "\\Inbox",
+            "INBOX",
+            "[Gmail]/x",
+            "a\nb",
+        ] {
+            assert!(checked_name(bad).is_err(), "{bad:?}");
+        }
+        assert!(checked_name(&"ş".repeat(226)).is_err());
+    }
 }

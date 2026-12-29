@@ -40,7 +40,7 @@ beforeEach(async () => {
   };
   Element.prototype.scrollTo = () => {};
   Element.prototype.scrollIntoView = () => {};
-  vi.spyOn(api, 'accounts').mockResolvedValue([{ number: 1, email: 'u@example.com', open: true }]);
+  vi.spyOn(api, 'accounts').mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: true }]);
   vi.spyOn(api, 'health').mockResolvedValue({
     lastSuccessAt: null,
     connected: true,
@@ -62,7 +62,7 @@ beforeEach(async () => {
   vi.spyOn(api, 'userCommands').mockResolvedValue([[{ id: 'count', title: 'Count words', key: 'cmd+shift+u' }], []]);
   vi.spyOn(api, 'userTheme').mockResolvedValue({ light: [], dark: [], sizes: [] });
   const from = { name: 'Ann', address: 'ann@x.no', raw: '' };
-  const m = { from, to: [], cc: [], date: 1, snippet: null, hasAttachments: false, unread: false, starred: false };
+  const m = { from, to: [], cc: [], date: 1, snippet: null, hasAttachments: false, unread: false, starred: false, labels: [] };
   vi.spyOn(api, 'getThread').mockResolvedValue({
     thrid: '7',
     subject: 'S',
