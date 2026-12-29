@@ -8,6 +8,7 @@
 //! actions and drafts work as they do for Gmail.
 
 mod http;
+mod large;
 mod mirror;
 mod send;
 
@@ -45,7 +46,7 @@ const MAX_MIME: usize = 2_900_000;
 const ABANDONED_SECS: i64 = 24 * 3600;
 /// Most hits of a search on the server.
 const HITS: &str = "50";
-const TOO_LARGE: &str = "larger than the 3 MB that Microsoft 365 takes from this app";
+const TOO_LARGE: &str = "Microsoft 365 takes a mail of more than 3 MB from this app only if attachments make it that large and it is not signed or encrypted";
 
 /// One Microsoft 365 mailbox. The sessions and the sender share it.
 pub struct Mailbox {
@@ -353,6 +354,7 @@ impl Mailbox {
     async fn remove_abandoned(&self) -> Result<()> {
         let old = self.mirror().abandoned_sends(unix_now() - ABANDONED_SECS)?;
         for (mid, id) in old {
+            self.remove_unfinished(&mid).await?;
             if let Some(id) = id
                 && let Some(state) = self.draft_state(&id).await?
                 && state
@@ -694,12 +696,9 @@ impl ImapOps for GraphSession {
     }
 
     async fn append_draft(&mut self, raw: &[u8]) -> Result<()> {
-        if raw.len() > MAX_MIME {
-            return Err(CoreError::Rejected(TOO_LARGE.into()));
-        }
         let _round = self.mailbox.round.lock().await;
         let drafts = self.mailbox.known("drafts")?;
-        let made = self.mailbox.create(raw).await?;
+        let made = self.mailbox.create_whole(raw).await?;
         let mut mirror = self.mailbox.mirror();
         mirror.put(&drafts, &made, By::Server)?;
         if let Some(mid) = send::message_id(raw) {

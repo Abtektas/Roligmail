@@ -4,7 +4,7 @@
 //! ask what became of it, and nothing goes out twice.
 
 use super::mirror::{self, By};
-use super::{MAX_MIME, Mailbox, TOO_LARGE, bare_id, text};
+use super::{Mailbox, bare_id, text};
 use crate::CoreError;
 use crate::microsoft::http::Body;
 use crate::smtp::{SendFuture, SmtpError, SmtpSender};
@@ -49,9 +49,6 @@ fn before(e: CoreError) -> SmtpError {
 impl GraphSender {
     async fn send_now(&self, rcpt: &[String], raw: &[u8]) -> Result<(), SmtpError> {
         let mailbox = &self.0;
-        if raw.len() > MAX_MIME {
-            return Err(SmtpError::Permanent(TOO_LARGE.into()));
-        }
         let mid = message_id(raw)
             .ok_or_else(|| SmtpError::Permanent("the mail has no Message-ID".into()))?;
         let _round = mailbox.round.lock().await;
@@ -138,7 +135,7 @@ impl GraphSender {
         }
         let made = match found.into_iter().find(|m| m["isDraft"] == true) {
             Some(m) => m,
-            None => match mailbox.create(raw).await {
+            None => match mailbox.create_whole(raw).await {
                 Ok(m) => m,
                 Err(e) => {
                     if matches!(e, CoreError::Rejected(_)) {

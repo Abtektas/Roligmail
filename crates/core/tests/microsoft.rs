@@ -61,6 +61,10 @@ struct State {
     sent: Vec<Vec<String>>,
     /// Exchange gives drafts a Message-ID of its own.
     own_ids: bool,
+    /// Files that come in pieces: the mail, the name, the size and what is there.
+    uploads: Vec<(String, String, usize, Vec<u8>)>,
+    /// The files of a mail that came after it.
+    files: Vec<(String, String, Vec<u8>)>,
 }
 
 impl State {
@@ -212,7 +216,11 @@ impl Server {
     }
 
     fn answer(&self, req: &Request) -> ResponseTemplate {
-        let base = format!("http://{}/v1.0", req.headers["host"].to_str().unwrap());
+        let host = req.headers["host"].to_str().unwrap();
+        if let Some(n) = req.url.path().strip_prefix("/upload/") {
+            return self.piece(n.parse().unwrap(), req);
+        }
+        let base = format!("http://{host}/v1.0");
         let query: BTreeMap<String, String> = req.url.query_pairs().into_owned().collect();
         let path = req.url.path().strip_prefix("/v1.0/me/").unwrap();
         let decoded = path.replace("%3D", "=");
@@ -320,7 +328,27 @@ impl Server {
                         s.place(id, "sentitems");
                         ResponseTemplate::new(202)
                     }
+                    ("POST", ["attachments"]) => {
+                        let file = body();
+                        let bytes = STANDARD.decode(file["contentBytes"].as_str().unwrap());
+                        let bytes = bytes.unwrap();
+                        assert!(bytes.len() < 3_000_000);
+                        let name = file["name"].as_str().unwrap().to_owned();
+                        s.files.push(((*id).to_owned(), name, bytes));
+                        s.touch(id);
+                        ResponseTemplate::new(201).set_body_json(json!({}))
+                    }
+                    ("POST", ["attachments", "createUploadSession"]) => {
+                        let file = body()["AttachmentItem"].clone();
+                        assert_eq!(file["attachmentType"], "file");
+                        let size = file["size"].as_u64().unwrap() as usize;
+                        let name = file["name"].as_str().unwrap().to_owned();
+                        s.uploads.push(((*id).to_owned(), name, size, Vec::new()));
+                        let url = format!("http://{host}/upload/{}", s.uploads.len() - 1);
+                        ResponseTemplate::new(201).set_body_json(json!({ "uploadUrl": url }))
+                    }
                     ("DELETE", []) => {
+                        s.files.retain(|f| f.0 != *id);
                         s.remove(id);
                         ResponseTemplate::new(204)
                     }
@@ -332,10 +360,33 @@ impl Server {
     }
 }
 
+impl Server {
+    fn piece(&self, n: usize, req: &Request) -> ResponseTemplate {
+        let mut s = self.state();
+        let (id, name, size, bytes) = &mut s.uploads[n];
+        let (from, next) = (bytes.len(), bytes.len() + req.body.len());
+        let range = format!("bytes {from}-{}/{size}", next - 1);
+        assert_eq!(req.headers["content-range"], range.as_str());
+        assert!(req.body.len() < 4_000_000);
+        bytes.extend_from_slice(&req.body);
+        if next < *size {
+            return ResponseTemplate::new(200).set_body_json(json!({}));
+        }
+        let file = (id.clone(), name.clone(), std::mem::take(bytes));
+        s.touch(&file.0);
+        s.files.push(file);
+        ResponseTemplate::new(201)
+    }
+}
+
 impl Respond for Server {
     fn respond(&self, req: &Request) -> ResponseTemplate {
-        let prefer = req.headers["prefer"].to_str().unwrap();
-        assert!(prefer.contains("IdType=\"ImmutableId\""), "{prefer}");
+        if req.url.path().starts_with("/upload/") {
+            assert!(!req.headers.contains_key("authorization"));
+        } else {
+            let prefer = req.headers["prefer"].to_str().unwrap();
+            assert!(prefer.contains("IdType=\"ImmutableId\""), "{prefer}");
+        }
         let call = format!("{} {}", req.method, req.url.path());
         let fault = {
             let mut s = self.state();
@@ -742,6 +793,99 @@ async fn a_refused_mail_leaves_no_draft_behind() {
     let r = sender.send(ME, &to, &large).await;
     assert!(matches!(r, Err(SmtpError::Permanent(_))), "{r:?}");
     assert!(e.server.state().sent.is_empty());
+}
+
+/// A mail with a file for one request, one for several and a small one.
+fn large_mail() -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
+    let line = STANDARD.encode([b'x'; 57]) + "\r\n";
+    let mut raw = "Message-ID: <x@company.example>\r\nTo: b@example.com\r\nSubject: s\r\n\
+         MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
+         --b\r\nContent-Type: text/plain\r\n\r\nhello\r\n"
+        .to_owned();
+    let mut files = Vec::new();
+    for (name, lines) in [
+        ("small.pdf", 1),
+        ("middle.pdf", 48_000),
+        ("large.pdf", 150_000),
+    ] {
+        raw += &format!(
+            "--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; \
+             filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{}",
+            line.repeat(lines)
+        );
+        if lines > 1 {
+            files.push((name.to_owned(), vec![b'x'; lines * 57]));
+        }
+    }
+    ((raw + "--b--\r\n").into_bytes(), files)
+}
+
+#[tokio::test]
+async fn a_large_mail_goes_out_once_and_whole() {
+    let (raw, files) = large_mail();
+    let to = ["b@example.com".to_owned()];
+    // Every place where the connection can break, and none.
+    for (call, carried_out) in [
+        ("nowhere", false),
+        ("POST /v1.0/me/messages", true),
+        ("/attachments", false),
+        ("/attachments", true),
+        ("/createUploadSession", false),
+        ("PUT /upload/0", false),
+        ("PUT /upload/0", true),
+        ("PATCH", false),
+        ("PATCH", true),
+        ("/send", true),
+    ] {
+        let e = env().await;
+        e.sync().await;
+        let sender = GraphSender::new(e.mailbox.clone());
+        e.fault(call, 502, carried_out);
+        let first = sender.send(ME, &to, &raw).await;
+        assert_eq!(first.is_ok(), call == "nowhere", "{call}: {first:?}");
+        sender.send(ME, &to, &raw).await.unwrap();
+        let s = e.server.state();
+        assert_eq!(s.sent, std::slice::from_ref(&to), "{call} {carried_out}");
+        assert_eq!(s.messages.len(), 1, "no half draft is left: {call}");
+        let (id, mail) = s.messages.iter().next().unwrap();
+        assert_eq!(mail.json["internetMessageId"], "<x@company.example>");
+        let got: Vec<_> = s.files.iter().filter(|f| f.0 == *id).collect();
+        assert_eq!(got.len(), files.len(), "{call} {carried_out}");
+        for (got, (name, bytes)) in got.iter().zip(&files) {
+            assert!(got.1 == *name && got.2 == *bytes, "{call} {name}");
+        }
+        assert!(String::from_utf8_lossy(&mail.raw).contains("small.pdf"));
+    }
+}
+
+/// The app was closed in the middle.
+#[tokio::test]
+async fn half_a_mail_is_removed_and_not_sent() {
+    let e = env().await;
+    e.sync().await;
+    let (raw, files) = large_mail();
+    let to = ["b@example.com".to_owned()];
+    let sender = GraphSender::new(e.mailbox.clone());
+    e.fault("/attachments", 502, false);
+    e.fault("DELETE", 502, false);
+    assert!(sender.send(ME, &to, &raw).await.is_err());
+    assert_eq!(e.server.state().messages.len(), 1);
+    sender.send(ME, &to, &raw).await.unwrap();
+    let s = e.server.state();
+    assert_eq!((s.messages.len(), s.sent.len()), (1, 1));
+    assert_eq!(s.files.len(), files.len());
+}
+
+#[tokio::test]
+async fn a_large_draft_goes_up_whole() {
+    let e = env().await;
+    e.sync().await;
+    let (raw, files) = large_mail();
+    e.session().await.append_draft(&raw).await.unwrap();
+    let s = e.server.state();
+    assert_eq!((s.messages.len(), s.files.len()), (1, files.len()));
+    let mail = s.messages.values().next().unwrap();
+    assert_eq!(mail.json["internetMessageId"], "<x@company.example>");
 }
 
 #[tokio::test]
