@@ -34,6 +34,7 @@ jobs:
       - run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev softhsm2
+          xdg-utils
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
@@ -47,8 +48,11 @@ jobs:
       - run: cargo test --workspace
       - run: npm ci
         working-directory: apps/desktop
-      - run: npm run tauri build -- --bundles deb
+      - run: npm run tauri build -- --bundles deb,appimage
         working-directory: apps/desktop
+        env:
+          # The tools that make an AppImage are AppImages, and there is no FUSE.
+          APPIMAGE_EXTRACT_AND_RUN: 1
 
   secrets:
     name: secret scan (gitleaks)

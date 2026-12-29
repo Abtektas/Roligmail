@@ -4,7 +4,7 @@
 # Roligmail offers it.
 #
 # Usage, on a Mac, with the tag checked out:
-#   sh scripts/release.sh v1.2.3 [more files, such as a Linux package]
+#   sh scripts/release.sh v1.2.3 [more files, such as the Linux packages]
 #
 # It runs on the maintainer's own Mac, because the private key must not be on
 # GitHub: who takes over the account could otherwise send a program to every
