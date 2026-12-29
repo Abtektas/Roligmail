@@ -2,7 +2,9 @@
   import { untrack } from 'svelte';
   import { api, type TranslationSettings } from '../api';
   import { languageName, TARGETS } from '../languages';
+  import { linux } from '../platform';
   import { strings } from '../strings';
+  import LocalModel from './LocalModel.svelte';
   import Pick from './Pick.svelte';
   import Row from './Row.svelte';
   import type { PageProps } from './Settings.svelte';
@@ -16,6 +18,7 @@
 
   /** What macOS has now, for the language in use. */
   async function look() {
+    if (linux) return;
     const mine = ++asked;
     const found = await api.installedLanguages(TARGETS).catch(() => null);
     if (found && mine === asked) installed = found;
@@ -43,6 +46,7 @@
 <!-- Back from System Settings, there may be more languages. -->
 <svelte:window onfocus={look} />
 
+{#if linux}<LocalModel {settings} {change} />{/if}
 <Row id="set-target" name={text.target} note={text.targetNote}>
   <select aria-labelledby="set-target" value={saved.target ?? ''} onchange={(e) => set({ target: e.currentTarget.value || null })}>
     <option value="">{text.system(languageName(mac.language))}</option>
@@ -60,9 +64,11 @@
   ]}
   onpick={(others) => set({ others: others === 'ask' ? null : others })}
 />
-<Row name={text.installed} note={installed ? names(installed) || text.noneInstalled : text.checking}>
-  <button class="plain" onclick={() => run(api.openLanguageSettings)}>{strings.prefs.systemSettings}</button>
-</Row>
+{#if !linux}
+  <Row name={text.installed} note={installed ? names(installed) || text.noneInstalled : text.checking}>
+    <button class="plain" onclick={() => run(api.openLanguageSettings)}>{strings.prefs.systemSettings}</button>
+  </Row>
+{/if}
 
 <h2>{text.exceptions}</h2>
 {#each Object.entries(saved.languages) as [code, choice] (code)}

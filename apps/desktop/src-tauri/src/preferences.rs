@@ -6,13 +6,14 @@ use crate::commands::{CmdResult, err, svc};
 use crate::dto;
 use crate::notify;
 use crate::platform::notifications;
-use crate::settings::{Appearance, Settings, SettingsFile, Summary, Translation};
+use crate::settings::{Appearance, ModelChoice, Settings, SettingsFile, Summary, Translation};
 use crate::state::AppState;
 use crate::translation;
 use crate::tray;
 use crate::update;
 use roligmail_core::accounts::AccountNo;
 use roligmail_core::error::io_class;
+use roligmail_core::local_model::{Installed, Server};
 use roligmail_core::service::default_data_dir;
 use roligmail_core::summary::{self, Model};
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,7 @@ pub struct Change {
     pub translation: Option<Translation>,
     pub summaries: Option<bool>,
     pub summary: Option<Summary>,
+    pub local_model: Option<ModelChoice>,
     pub always_show_images: Option<bool>,
     pub undo_send_secs: Option<i64>,
     pub look_for_updates: Option<bool>,
@@ -51,6 +53,7 @@ impl Change {
         set(&mut s.translation, self.translation);
         set(&mut s.summaries, self.summaries);
         set(&mut s.summary, self.summary);
+        set(&mut s.local_model, self.local_model);
         set(&mut s.always_show_images, self.always_show_images);
         set(&mut s.undo_send_secs, self.undo_send_secs);
         set(&mut s.look_for_updates, self.look_for_updates);
@@ -146,6 +149,31 @@ pub async fn summary_model() -> CmdResult<ModelName> {
         Model::Loading => ModelName::Loading,
         Model::Unsupported => ModelName::Unsupported,
     })
+}
+
+/// What there is at an address for [`ModelChoice`].
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Models {
+    /// Not an address of this computer: it is not asked.
+    Elsewhere,
+    NoAnswer,
+    Found {
+        models: Vec<Installed>,
+    },
+}
+
+/// The models that Ollama can run on this computer.
+#[tauri::command]
+pub async fn local_models(address: String) -> CmdResult<Models> {
+    spawn_blocking(move || match Server::new(&address) {
+        None => Models::Elsewhere,
+        Some(server) => server
+            .models()
+            .map_or(Models::NoAnswer, |models| Models::Found { models }),
+    })
+    .await
+    .map_err(err)
 }
 
 /// Apple Intelligence & Siri.
@@ -250,6 +278,17 @@ mod tests {
         assert!(!s.notifications && s.summary.on_request);
         assert_eq!(s.undo_secs(), 20);
         assert_eq!(s.appearance, Appearance::default());
+    }
+
+    /// The window reads these names.
+    #[tokio::test]
+    async fn another_computer_is_not_asked_for_models() {
+        let found = local_models("http://models.example.com".into()).await;
+        assert_eq!(found, Ok(Models::Elsewhere));
+        assert_eq!(
+            serde_json::to_value(Models::NoAnswer).unwrap(),
+            serde_json::json!({"kind": "noAnswer"})
+        );
     }
 
     #[test]

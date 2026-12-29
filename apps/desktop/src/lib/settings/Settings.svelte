@@ -32,10 +32,8 @@
   const text = strings.prefs;
   const PAGES = { general: General, accounts: Accounts, mail: Mail, summaries: Summaries, translation: Translation, encryption: Encryption, advanced: Advanced };
   type Name = keyof typeof PAGES;
-  // The first two are made by macOS; the app there cannot load the library of a smart card.
-  const names = (Object.keys(PAGES) as Name[]).filter((n) =>
-    linux ? n !== 'summaries' && n !== 'translation' : n !== 'encryption',
-  );
+  // The app on macOS cannot load the library of a smart card.
+  const names = (Object.keys(PAGES) as Name[]).filter((n) => linux || n !== 'encryption');
 
   let page = $state<Name>('general');
   const Page = $derived(PAGES[page]);

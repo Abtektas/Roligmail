@@ -1,7 +1,7 @@
-//! Translation of a mail on this Mac. No text leaves it.
+//! Translation of a mail on this computer. No text leaves it.
 //!
 //! [`crate::render::render_translated`] builds the translated document and
-//! [`with_macos`] is the translator it uses in the app;
+//! [`with_macos`] is one translator for it, [`crate::ai`] has the other;
 //! [`crate::store::Store::translation`] keeps the texts.
 
 use crate::mime::ParsedMessage;
@@ -35,6 +35,7 @@ pub fn with_macos<'a>(
 /// morgen?" (Norwegian) is Danish with 0.82. No guess is better, because a
 /// translation from the wrong language looks right.
 const MIN_LETTERS: usize = 12;
+#[cfg(target_os = "macos")]
 const MIN_LIKELY: f64 = 0.85;
 
 /// The language of a mail as a BCP 47 code (`nb`, `tr`, `en`), or `None` when
@@ -50,7 +51,15 @@ pub fn language_of(text: &str) -> Option<String> {
     if text.chars().filter(|c| c.is_alphabetic()).count() < MIN_LETTERS {
         return None;
     }
-    bridge::language(&text)
+    detect(&text)
+}
+
+#[cfg(target_os = "macos")]
+fn detect(text: &str) -> Option<String> {
+    bridge::language(text)
         .filter(|(_, likely)| *likely >= MIN_LIKELY)
         .map(|(code, _)| code)
 }
+
+#[cfg(not(target_os = "macos"))]
+use crate::language::detect;

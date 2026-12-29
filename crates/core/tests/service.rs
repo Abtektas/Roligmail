@@ -2,6 +2,7 @@ mod common;
 
 use common::meta;
 use roligmail_core::CoreError;
+use roligmail_core::ai::Maker;
 use roligmail_core::compose::{Draft, DraftKind};
 use roligmail_core::events::CoreEvent;
 use roligmail_core::service::{MailService, Show, UNDO_SEND_SECS};
@@ -373,9 +374,13 @@ mod reader {
         assert_eq!(svc.remote_image(20, 0).await.unwrap(), image);
         // A translation that is only prepared changes nothing for the page
         // that is shown.
-        svc.translate_message(20, Show::default(), ("nb", "en"), &mut |texts| {
-            Ok(Outcome::Done(texts.to_vec()))
-        })
+        svc.translate_message(
+            20,
+            Show::default(),
+            ("nb", "en"),
+            Maker::default(),
+            &mut |texts| Ok(Outcome::Done(texts.to_vec())),
+        )
         .unwrap();
         assert_eq!(svc.remote_image(20, 0).await.unwrap(), image);
 
@@ -430,10 +435,6 @@ mod reader {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        not(target_os = "macos"),
-        ignore = "needs the language detection of macOS"
-    )]
     async fn a_mail_is_summarised_once_and_spam_never() {
         let text = "The boat house needs a new roof before the winter, and the board has asked three firms for a price. ".repeat(5);
         let raw = format!("From: Ann <ann@x.no>\r\nSubject: Roof\r\n\r\n{text}\r\n");
@@ -451,7 +452,7 @@ mod reader {
         let mut asked = 0;
         let mut ask = |id, answer: Result<Outcome<String>, CoreError>| {
             let mut answer = Some(answer);
-            svc.summarize_message(id, &text, Options::default(), &mut |r| {
+            svc.summarize_message(id, &text, Options::default(), Maker::default(), &mut |r| {
                 asked += 1;
                 assert!(r.mail.contains("three firms"));
                 answer.take().unwrap()
@@ -466,12 +467,20 @@ mod reader {
         assert_eq!(ask(20, Ok(cancelled)).unwrap(), None);
         assert_eq!(ask(20, done(" \n")).unwrap(), None);
         assert_eq!(ask(20, done(&"long ".repeat(200))).unwrap(), None);
-        assert_eq!(svc.kept_summary(20, Options::default()).unwrap(), None);
+        assert_eq!(
+            svc.kept_summary(20, Options::default(), Maker::default())
+                .unwrap(),
+            None
+        );
 
         let first = ask(20, done("Ann writes\nabout the roof. ")).unwrap();
         assert_eq!(first.as_deref(), Some("Ann writes about the roof."));
         assert_eq!(ask(20, done("Again")).unwrap(), first);
-        assert_eq!(svc.kept_summary(20, Options::default()).unwrap(), first);
+        assert_eq!(
+            svc.kept_summary(20, Options::default(), Maker::default())
+                .unwrap(),
+            first
+        );
         assert_eq!(asked, 5);
 
         // Other options, another summary.
@@ -479,10 +488,14 @@ mod reader {
             length: Length::Long,
             ..Options::default()
         };
-        assert_eq!(svc.kept_summary(20, long).unwrap(), None);
+        assert_eq!(svc.kept_summary(20, long, Maker::default()).unwrap(), None);
         assert_eq!(svc.storage().unwrap().kept.summaries, 1);
         svc.clear_summaries().unwrap();
-        assert_eq!(svc.kept_summary(20, Options::default()).unwrap(), None);
+        assert_eq!(
+            svc.kept_summary(20, Options::default(), Maker::default())
+                .unwrap(),
+            None
+        );
     }
 
     #[tokio::test(start_paused = true)]

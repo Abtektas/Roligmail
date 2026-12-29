@@ -32,11 +32,12 @@ so reading, searching and moving between messages never waits on the network.
 - Notifications for new mail, a menu bar icon with the unread count, and start
   at login.
 - Keyboard navigation in lists (`j`/`k`, arrows, Enter).
-- Translation of a mail on the Mac itself, with the translator of macOS 26 or
-  later; the text is never sent anywhere.
+- Translation of a mail on the computer itself: on the Mac with the translator of
+  macOS 26 or later, on Linux with a [local model](#translation-and-summaries).
+  The text is never sent anywhere.
 - A summary in one or two sentences over a longer mail in English, Norwegian or
-  Turkish, made on the Mac with Apple Intelligence. It can be wrong, and can be
-  turned off.
+  Turkish, made with Apple Intelligence or, on Linux, with the local model. It can
+  be wrong, and can be turned off.
 - Settings with every option in one place.
 - One-click updates in released versions, signed by the maintainer, see
   [Updates](#updates).
@@ -70,6 +71,7 @@ Planned features and jobs to pick up are in the roadmap, under
 | MCP server while the app is syncing | About 850 calls on a real mailbox during a full sync of 37 seconds, on 2026-12-25: no errors |
 | Summaries | 45 real mails: 40 had the right sender and main point, 5 had a wrong fact |
 | Linux | The built app on Ubuntu 24.04 (X11) with made-up mail, on 2026-12-25: reading a hostile mail without a request to its server, saving a draft on quit, a notification and a click on it, open at login, dark theme; the sign-in store with GNOME Keyring |
+| Translations and summaries on Linux | With Ollama and made-up mail only, on 2026-12-29: four models with 9 mails in English, Norwegian and Turkish, see [F6](docs/f6-local-llm.md#models-tried-on-linux); the built app on Ubuntu 24.04 with a made-up server and with `gemma4:e2b`: installing Ollama and the model, the test, a restart, a crash, cancelling and deleting |
 | S/MIME | Automated tests on Linux with a card made of software (SoftHSM), against OpenSSL in both directions: encryption with AES (CBC, GCM) and 3DES, RSA keys, signatures that are good, changed or of someone else. The built app on Ubuntu 24.04 opened an encrypted mail with that card and its PIN on 2026-12-25 |
 
 ### Not tested
@@ -81,6 +83,9 @@ Planned features and jobs to pick up are in the roadmap, under
 - Linux: sign-in, sync and sending with a real account, attachments, Wayland, a
   tray in GNOME or KDE, KWallet, waking from sleep, an ARM computer, and other
   distributions than Ubuntu 24.04.
+- Translations and summaries on Linux with mails of other people, with a graphics
+  card, and on a computer with little memory. Installing the model on an ARM
+  computer, with an NVIDIA card, and into an Ollama that the user installed.
 - Several accounts: no second real account was tried yet, nor the Keychain with
   two. Adding, switching and removing an account, choosing the sender of a new
   mail, the account in a notification, the settings of each account, and the
@@ -118,10 +123,11 @@ Planned features and jobs to pick up are in the roadmap, under
 - Sending from another address of the same account ("Send mail as" in Gmail). Only
   a draft that was started in Gmail with such an address keeps it.
 - The window in other languages than English.
-- Windows, and Linux packages other than the `.deb`. On Linux there are no translations and
-  summaries: macOS makes them. A local model is
-  [planned](docs/f6-local-llm.md#linux-translation-and-summaries) for them; help is
-  welcome.
+- Windows, and Linux packages other than the `.deb`.
+- A model without Ollama: Roligmail installs both on Linux, 6 GB in all. See
+  [F6](docs/f6-local-llm.md#option-b-a-model-inside-roligmail).
+- New versions of the Ollama that Roligmail installed come only with a new version of
+  Roligmail, and after a click in Settings.
 - A one-week trial without Gmail in the browser, the exit criterion of F4 in the
   [roadmap](docs/roadmap.md).
 - An independent security review. The results of one automated scan were checked
@@ -270,6 +276,23 @@ What to install first is in [CONTRIBUTING.md](CONTRIBUTING.md#requirements).
 
 For encrypted mail install OpenSC (`opensc`). Roligmail finds its library by
 itself; another PKCS#11 library is chosen in Settings, Encryption.
+
+#### Translation and summaries
+
+Both are optional and need a language model on this computer. Roligmail asks once
+whether to install one and says what comes: the recommended Gemma 4 E2B (4.6 GB) and,
+where there is none, [Ollama](https://ollama.com), which runs it (1.4 GB). They go into
+a folder of Roligmail, without an administrator. After that Roligmail shows a test with
+a made-up mail.
+
+- After a no, the same is in Settings → Translation or Summaries: install, try, delete.
+- With an Ollama of your own, choose any of its models there.
+
+Roligmail asks only an address of this computer, and never a model that Ollama runs
+in its cloud. Which models were tried, and how fast they are without a graphics card:
+[F6](docs/f6-local-llm.md#models-tried-on-linux).
+
+#### Sign-in and data
 
 The sign-in is kept by the Secret Service: GNOME Keyring, KWallet or another
 program that offers it. Mail data lives in `~/.local/share/mailclient/`, logs in

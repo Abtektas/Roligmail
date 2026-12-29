@@ -1,4 +1,4 @@
-//! The summary over an open mail, made on this Mac (`roligmail_core::summary`).
+//! The summary over an open mail, made on this computer (`roligmail_core::summary`).
 //! No summary is a normal answer: the window then shows nothing.
 
 use crate::commands::{CmdResult, err, of};
@@ -8,7 +8,7 @@ use crate::state::{AppState, Service};
 use crate::translation;
 use crate::work::Work;
 use roligmail_core::mime::ParsedMessage;
-use roligmail_core::summary::{self, Cancel, Model, Outcome};
+use roligmail_core::summary::{Cancel, Model, Outcome};
 use roligmail_core::translate;
 use serde::Serialize;
 use tauri::State;
@@ -51,7 +51,11 @@ pub async fn summary(
         return Ok(Summary::None);
     }
     let options = settings.summary.options;
-    if let Some(kept) = svc.kept_summary(id, options).map_err(err)? {
+    let provider = settings.provider();
+    if let Some(kept) = svc
+        .kept_summary(id, options, provider.maker())
+        .map_err(err)?
+    {
         let text = move |cancel: &Cancel| Ok(in_my_language(kept, &settings, cancel));
         let text = summaries.0.run(msgid, text).await?;
         return Ok(Summary::Done { text });
@@ -60,7 +64,7 @@ pub async fn summary(
         let Some(text) = text else {
             return Ok(Summary::None);
         };
-        let possible = summary::model() == Model::Ready
+        let possible = provider.model() == Model::Ready
             && svc
                 .summary_request(id, &text, options)
                 .map_err(err)?
@@ -82,10 +86,11 @@ pub async fn summary(
 /// kept or will probably be made without a click. Each error means none.
 pub fn room(svc: &Service, id: u64, parsed: &ParsedMessage, settings: &Settings) -> Option<usize> {
     let options = settings.summary.options;
-    let kept = || matches!(svc.kept_summary(id, options), Ok(Some(_)));
+    let provider = settings.provider();
+    let kept = || matches!(svc.kept_summary(id, options, provider.maker()), Ok(Some(_)));
     let made = || {
         !settings.summary.on_request
-            && summary::model() == Model::Ready
+            && provider.expects_model()
             && svc.expects_summary(id, parsed, options).unwrap_or(false)
     };
     (settings.summaries && (kept() || made())).then(|| options.usual_chars())
@@ -107,8 +112,10 @@ pub async fn summarize(
     }
     let make = move |cancel: &Cancel| {
         let options = settings.summary.options;
+        let provider = settings.provider();
+        let maker = provider.maker();
         let made = svc
-            .summarize_message(id, &text, options, &mut summary::with_macos(cancel))
+            .summarize_message(id, &text, options, maker, &mut provider.summarizer(cancel))
             .map_err(|e| {
                 tracing::info!(class = e.class(), "no summary");
                 err(e)
@@ -124,7 +131,7 @@ pub fn stop_summary(summaries: State<'_, Summaries>, msgid: MailId) {
     summaries.0.stop(msgid);
 }
 
-/// `text` in the user's language, if they chose so and macOS can do it now;
+/// `text` in the user's language, if they chose so and it can be translated now;
 /// else as it is. The model itself is not asked for another language: it
 /// often stays in that of the mail or adds things (docs/f6-local-llm.md).
 fn in_my_language(text: String, settings: &Settings, cancel: &Cancel) -> String {
@@ -135,7 +142,8 @@ fn in_my_language(text: String, settings: &Settings, cancel: &Cancel) -> String 
     let Some(source) = translate::language_of(&text).filter(|s| *s != target) else {
         return text;
     };
-    let done = translate::with_macos(&source, &target, cancel)(std::slice::from_ref(&text));
+    let provider = settings.provider();
+    let done = provider.translator(&source, &target, cancel)(std::slice::from_ref(&text));
     match done {
         Ok(Outcome::Done(mut texts)) if texts.len() == 1 => texts.remove(0),
         _ => text,

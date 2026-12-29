@@ -1,4 +1,3 @@
-#![cfg(target_os = "macos")]
 //! The text a mail document sends for its summary is what WebKit shows of it.
 
 use roligmail_core::mime::ParsedMessage;
@@ -22,16 +21,22 @@ fn page(html: &str) -> String {
 /// What each `(document, query)` sends: the text, without line breaks, and
 /// whether some text is hidden.
 fn texts(pages: &[(String, &str)]) -> Vec<Option<(String, bool)>> {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/webview.swift");
-    let mut swift = Command::new("swift")
-        .arg(script)
+    let tests = concat!(env!("CARGO_MANIFEST_DIR"), "/tests");
+    // On Linux: python3-gi, gir1.2-webkit2-4.1 and a display, such as xvfb-run.
+    let (program, script) = if cfg!(target_os = "macos") {
+        ("swift", "webview.swift")
+    } else {
+        ("python3", "webview.py")
+    };
+    let mut webview = Command::new(program)
+        .arg(format!("{tests}/{script}"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let json = serde_json::to_vec(pages).unwrap();
-    swift.stdin.take().unwrap().write_all(&json).unwrap();
-    let out = swift.wait_with_output().unwrap();
+    webview.stdin.take().unwrap().write_all(&json).unwrap();
+    let out = webview.wait_with_output().unwrap();
     assert!(out.status.success());
     let texts: Vec<Option<(String, bool)>> = serde_json::from_slice(&out.stdout).unwrap();
     let flat = |t: String| t.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -75,6 +80,7 @@ const HIDDEN: &[(&str, &str)] = &[
     ("", "transform:scale(0)"),
     ("", "transform:scale(.1)"),
     ("", "zoom:.1"),
+    ("body{zoom:.5} .x{zoom:.4}", ""),
     ("", "height:24px;width:20px;overflow:hidden"),
     ("", "white-space:nowrap;width:30px;overflow:hidden"),
     ("", "contain:paint;height:0"),
@@ -118,7 +124,7 @@ const HIDDEN: &[(&str, &str)] = &[
 ];
 
 #[test]
-#[ignore = "runs swift and WebKit"]
+#[ignore = "runs WebKit"]
 fn hidden_text_is_not_sent() {
     let mut pages: Vec<(String, &str)> = Vec::new();
     for (css, style) in HIDDEN {
@@ -207,7 +213,7 @@ fn hidden_text_is_not_sent() {
 }
 
 #[test]
-#[ignore = "runs swift and WebKit"]
+#[ignore = "runs WebKit"]
 fn a_mail_made_to_take_long_ends() {
     let pages = [
         format!(

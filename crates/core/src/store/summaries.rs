@@ -7,7 +7,7 @@ use rusqlite::{OptionalExtension, params};
 impl Store {
     /// The kept summary of a message; `None` when there is none or another
     /// `version` made it.
-    pub fn summary(&self, acct: AccountId, gm_msgid: u64, version: u32) -> Result<Option<String>> {
+    pub fn summary(&self, acct: AccountId, gm_msgid: u64, version: i64) -> Result<Option<String>> {
         Ok(self
             .conn
             .query_row(
@@ -25,7 +25,7 @@ impl Store {
         &mut self,
         acct: AccountId,
         gm_msgid: u64,
-        version: u32,
+        version: i64,
         text: &str,
     ) -> Result<()> {
         self.conn.execute(

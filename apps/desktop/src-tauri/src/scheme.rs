@@ -5,6 +5,7 @@
 use crate::state::AppState;
 use roligmail_core::CoreError;
 use roligmail_core::accounts::{AccountNo, InAccount};
+use roligmail_core::ai::Maker;
 use roligmail_core::compose::DraftId;
 use roligmail_core::gmail::{Idle, ImapOps};
 use roligmail_core::render::Rendered;
@@ -175,6 +176,7 @@ fn kept_translation<S>(
     id: u64,
     show: Show,
     lang: &str,
+    maker: Maker,
 ) -> roligmail_core::Result<Option<Rendered>>
 where
     S: ImapOps + Idle + Send + 'static,
@@ -182,7 +184,7 @@ where
     let Some(source) = svc.message_language(id)? else {
         return Ok(None);
     };
-    let page = svc.translate_message(id, show, (&source, lang), &mut |_| {
+    let page = svc.translate_message(id, show, (&source, lang), maker, &mut |_| {
         Ok(Outcome::Stopped(Stopped::Cancelled))
     })?;
     let Some(Outcome::Done(t)) = page else {
@@ -193,10 +195,17 @@ where
 }
 
 /// Answers a request of the window from the account it names.
-pub async fn serve(state: &AppState, uri: &str, range: Option<&str>) -> Response<Vec<u8>> {
+///
+/// `maker` is who translates now.
+pub async fn serve(
+    state: &AppState,
+    maker: Maker,
+    uri: &str,
+    range: Option<&str>,
+) -> Response<Vec<u8>> {
     let asked = parse_route(uri).and_then(|(no, route)| Some((state.service(no)?, route)));
     match asked {
-        Some((svc, route)) => respond(&svc, route, range).await,
+        Some((svc, route)) => respond(&svc, maker, route, range).await,
         None => status_only(StatusCode::NOT_FOUND),
     }
 }
@@ -205,6 +214,7 @@ pub async fn serve(state: &AppState, uri: &str, range: Option<&str>) -> Response
 /// message body is downloaded first.
 pub async fn respond<S>(
     svc: &MailService<S>,
+    maker: Maker,
     route: Route,
     range: Option<&str>,
 ) -> Response<Vec<u8>>
@@ -219,7 +229,7 @@ where
                 return error(&e);
             }
             let page = match lang {
-                Some(lang) => kept_translation(svc, id, show, &lang),
+                Some(lang) => kept_translation(svc, id, show, &lang, maker),
                 None => svc.render_message(id, show.plain, show.images),
             };
             match page {
@@ -301,10 +311,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[cfg_attr(
-        not(target_os = "macos"),
-        ignore = "needs the language detection of macOS"
-    )]
     async fn a_kept_translation_is_served_and_nothing_is_translated_here() {
         let dir = tempfile::tempdir().unwrap();
         let mut fake = FakeImap::new();
@@ -321,16 +327,22 @@ mod tests {
         assert_eq!(svc.message_language(1).unwrap().as_deref(), Some("nb"));
 
         let url = "mail://localhost/msg/1-1.html?plain=0&images=0&quotes=0&lang=en";
-        let get = || respond(&svc, parse_route(url).unwrap().1, None);
+        let get = || respond(&svc, Maker::default(), parse_route(url).unwrap().1, None);
         assert_eq!(get().await.status(), 404);
         let mut asked = 0;
         for _ in 0..2 {
-            let done = svc.translate_message(1, Show::default(), ("nb", "en"), &mut |texts| {
-                asked += texts.len();
-                Ok(Outcome::Done(
-                    texts.iter().map(|t| t.to_uppercase()).collect(),
-                ))
-            });
+            let done = svc.translate_message(
+                1,
+                Show::default(),
+                ("nb", "en"),
+                Maker::default(),
+                &mut |texts| {
+                    asked += texts.len();
+                    Ok(Outcome::Done(
+                        texts.iter().map(|t| t.to_uppercase()).collect(),
+                    ))
+                },
+            );
             let Some(Outcome::Done(t)) = done.unwrap() else {
                 panic!("not translated")
             };
@@ -410,6 +422,7 @@ mod tests {
         let svc = service(&dir).await;
         let r = respond(
             &svc,
+            Maker::default(),
             Route::Msg {
                 id: 1,
                 show: Show::default(),
@@ -429,6 +442,7 @@ mod tests {
         assert!(String::from_utf8_lossy(r.body()).contains("<p>hi</p>"));
         let missing = respond(
             &svc,
+            Maker::default(),
             Route::Msg {
                 id: 99,
                 show: Show::default(),
@@ -459,7 +473,7 @@ mod tests {
         let (with, without) = (save(vec![img]), save(vec![]));
         let get = async |id, cid: &str| {
             let cid = cid.to_owned();
-            respond(&svc, Route::DraftCid { id, cid }, None).await
+            respond(&svc, Maker::default(), Route::DraftCid { id, cid }, None).await
         };
         let r = get(with, &cid).await;
         assert_eq!(r.status(), 200);
@@ -476,21 +490,34 @@ mod tests {
         let svc = service(&dir).await;
         let idx = svc.cached_body(2).unwrap().unwrap().parts[0].idx;
         let len = 9 * 1024 * 1024;
-        let whole = respond(&svc, Route::Att { id: 2, idx }, None).await;
+        let whole = respond(&svc, Maker::default(), Route::Att { id: 2, idx }, None).await;
         assert_eq!(whole.status(), 206);
         assert_eq!(whole.body().len(), 4 * 1024 * 1024);
-        let r = respond(&svc, Route::Att { id: 2, idx }, Some("bytes=0-")).await;
+        let r = respond(
+            &svc,
+            Maker::default(),
+            Route::Att { id: 2, idx },
+            Some("bytes=0-"),
+        )
+        .await;
         assert_eq!(r.status(), 206);
         assert_eq!(r.body().len(), 4 * 1024 * 1024);
         assert_eq!(
             r.headers()["content-range"],
             format!("bytes 0-4194303/{len}")
         );
-        let tail = respond(&svc, Route::Att { id: 2, idx }, Some("bytes=9437000-")).await;
+        let tail = respond(
+            &svc,
+            Maker::default(),
+            Route::Att { id: 2, idx },
+            Some("bytes=9437000-"),
+        )
+        .await;
         assert_eq!(tail.status(), 206);
         assert_eq!(tail.body().len(), len - 9437000);
         let past = respond(
             &svc,
+            Maker::default(),
             Route::Att { id: 2, idx },
             Some(&format!("bytes={len}-")),
         )

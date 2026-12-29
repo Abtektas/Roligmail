@@ -1,8 +1,8 @@
-//! Summaries of a mail in one or two sentences, by Apple's model on this Mac.
-//! No text leaves it.
+//! Summaries of a mail in one or two sentences, by Apple's model on this Mac or
+//! by another one on this computer ([`crate::ai`]). No text leaves it.
 //!
-//! [`request`] decides whether a mail gets one and [`with_macos`] asks the
-//! model; [`crate::store::Store::summary`] keeps the answer. A summary can be
+//! [`request`] decides whether a mail gets one and [`with_macos`] asks
+//! the model of macOS; [`crate::store::Store::summary`] keeps the answer. A summary can be
 //! wrong and a mail can try to steer it: show it as plain text, marked as
 //! made by a machine, and never act on it.
 
@@ -107,6 +107,9 @@ pub struct Request {
     pub answer: String,
     pub mail: String,
 }
+
+/// Makes a summary; `Stopped` when there is none and nothing went wrong.
+pub type Summarize<'a> = dyn FnMut(&Request) -> Result<Outcome<String>> + 'a;
 
 /// `text` is what the reader sees of the mail, as its document sent it
 /// (`render/frame.js`): a mail can hide text to tell the model something else.

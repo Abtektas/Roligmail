@@ -2,16 +2,20 @@
 //! It has no UI or Tauri dependency.
 
 pub mod accounts;
+pub mod ai;
 pub mod auth;
 pub mod blobs;
 pub mod compose;
 pub mod error;
 pub mod events;
 pub mod gmail;
+pub mod language;
+pub mod local_model;
 pub mod lock;
 pub mod merge;
 pub mod microsoft;
 pub mod mime;
+pub mod ollama;
 pub mod ops;
 pub mod outbox;
 pub mod remote;

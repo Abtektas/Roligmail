@@ -1,4 +1,4 @@
-//! Work of macOS on one mail, which ends when the mail is closed: a
+//! Work of a model on one mail, which ends when the mail is closed: a
 //! translation or a summary.
 
 use crate::commands::{CmdResult, err};
@@ -10,7 +10,7 @@ use tauri::async_runtime::spawn_blocking;
 
 #[derive(Default)]
 pub struct Work {
-    /// One at a time: macOS does them in turn anyway, and two for the same
+    /// One at a time: macOS and Ollama do them in turn anyway, and two for the same
     /// mail would do the same twice.
     turn: tokio::sync::Mutex<()>,
     running: Mutex<Running>,

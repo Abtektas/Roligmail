@@ -29,13 +29,14 @@
   import ThreadList from './lib/ThreadList.svelte';
   import ThreadView from './lib/ThreadView.svelte';
   import SearchView from './lib/SearchView.svelte';
-  import { command } from './lib/platform';
+  import { command, linux } from './lib/platform';
   import SearchField from './lib/SearchField.svelte';
   import Settings from './lib/settings/Settings.svelte';
   import Toast from './lib/Toast.svelte';
   import UpdateBanner from './lib/UpdateBanner.svelte';
   import ConfirmDialog from './lib/ConfirmDialog.svelte';
   import PinDialog from './lib/PinDialog.svelte';
+  import ModelDialog from './lib/ModelDialog.svelte';
   import ComposeHost from './lib/ComposeHost.svelte';
   import DraftsView from './lib/DraftsView.svelte';
   import Diagnostics from './lib/Diagnostics.svelte';
@@ -480,6 +481,7 @@
 <CommandHost />
 <Toast />
 <ComposeHost />
+{#if linux && account}<ModelDialog />{/if}
 <ConfirmDialog />
 <PinDialog />
 
