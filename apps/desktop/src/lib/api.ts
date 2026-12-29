@@ -116,6 +116,16 @@ export interface SummarySettings {
 /** Apple's model on this Mac. `off`: Apple Intelligence is off. */
 export type SummaryModel = 'ready' | 'off' | 'loading' | 'unsupported';
 
+/** A model of Ollama on this computer, for a system without its own. */
+export interface ModelChoice {
+  address: string;
+  /** `null`: no translations and summaries. */
+  name: string | null;
+}
+
+/** What Ollama has. `elsewhere`: the address is not one of this computer, so it was not asked. */
+export type Models = { kind: 'elsewhere' | 'noAnswer' } | { kind: 'found'; models: { name: string; size: number }[] };
+
 /** `settings.json`. */
 export interface Settings {
   notifications: boolean;
@@ -125,6 +135,7 @@ export interface Settings {
   translation: TranslationSettings;
   summaries: boolean;
   summary: SummarySettings;
+  localModel: ModelChoice;
   alwaysShowImages: boolean;
   undoSendSecs: number;
   /** The PKCS#11 library the user chose; changed with `chooseCardLibrary`. */
@@ -570,6 +581,7 @@ export const api = {
   summarize: (msgid: Id, text: string) => invoke<string | null>('summarize', { msgid, text }),
   stopSummary: (msgid: Id) => invoke<void>('stop_summary', { msgid }),
   summaryModel: () => invoke<SummaryModel>('summary_model'),
+  localModels: (address: string) => invoke<Models>('local_models', { address }),
   openModelSettings: () => invoke<void>('open_model_settings'),
   /** `null`: nothing to offer for this mail. */
   translationOffer: (msgid: Id) => invoke<Offer | null>('translation_offer', { msgid }),
@@ -579,7 +591,7 @@ export const api = {
   translationSettings: () => invoke<TranslationSettings>('translation_settings'),
   setTranslationSettings: (translation: TranslationSettings) =>
     invoke<void>('change_settings', { change: { translation } }),
-  /** Those this Mac can translate now into the user's own language. */
+  /** Those this computer can translate now into the user's own language. */
   installedLanguages: (languages: string[]) => invoke<string[]>('installed_languages', { languages }),
   openLanguageSettings: () => invoke<void>('open_language_settings'),
   /** `null`: this is the newest. Rejects with a sentence, like the next one. */

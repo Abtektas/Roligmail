@@ -1,6 +1,6 @@
 # F6: local mail summaries (feature note)
 
-Status: requested on 2026-12-22. **On the Mac: written on 2026-12-23** with Apple's own model (option A), see [the first version](#first-version-on-the-mac). **On Linux: planned, not started**, together with translation: see [Linux: translation and summaries](#linux-translation-and-summaries). On Windows, for which there is no Roligmail yet, a small model inside Roligmail (option B), optional and chosen at installation; which model is decided by measurement. Background and the first model evaluation: [design §13](2026-12-10-gmail-client-design.md).
+Status: requested on 2026-12-22. **On the Mac: written on 2026-12-23** with Apple's own model (option A), see [the first version](#first-version-on-the-mac). **On Linux: written on 2026-12-29** with a server of the user (option D), together with translation: see [Linux: translation and summaries](#linux-translation-and-summaries). On Windows, for which there is no Roligmail yet, a small model inside Roligmail (option B), optional and chosen at installation; which model is decided by measurement. Background and the first model evaluation: [design §13](2026-12-10-gmail-client-design.md).
 
 ## Request
 
@@ -83,43 +83,43 @@ The figures for B and D are from the evaluation of 2026-12-17, which ran both mo
 3. **Then decide on B for the Mac.** Only if Apple's model misses the gate or too many Macs lack it. The model file is downloaded on request and is not part of the app bundle.
 4. **C only as an experiment,** if B turns out too heavy. Llama.cpp and the summary table from the earlier steps can be reused.
 
-D stays possible as an advanced setting, since the provider is only a URL. It is not needed for the request.
+D is what Linux uses now. It is not offered on the Mac.
 
 ## Linux: translation and summaries
 
-Status: planned on 2026-12-25, not started. Pull requests are welcome at any time; open an issue first, so that nobody does the work twice.
+Written on 2026-12-29 with **option D**: Ollama, which the user installs and which runs a model on the same computer. It is off until the user chooses a model in the settings. Option B, [below](#option-b-a-model-inside-roligmail), needs no other program and can follow behind the same interface.
 
-Roligmail runs on Linux, but macOS makes the translations and summaries, so Linux has neither. Both should come from **a model that runs on the user's own computer**. A cloud service would send mail out, which the [rules](#rules-that-stay) exclude.
+**Where:** `core/src/ai.rs` (macOS or a local model), `local_model.rs` (the client), `language.rs` (the language of a mail), `src-tauri/src/settings.rs` (`ModelChoice`), `LocalModel.svelte`.
 
-**Proposed start: option D**, a server the user already runs on this computer, such as Ollama. It needs an HTTP client but no engine and no model download in Roligmail, so it is the smallest first step. The user has to install the server and a model and needs enough memory, so it is off until they set it up. Option B, [below](#option-b-a-model-inside-roligmail), needs no other program and can follow behind the same interface.
+### Decisions
 
-### Where to start in the code
+- **Only this computer.** The address must be a loopback one; `localhost` is not looked up, no proxy is used and no redirect followed. The core checks this, not only the window.
+- **No model in the cloud.** Ollama lists such models beside the local ones. They are recognised by `remote_model`, `remote_host`, their name and their tiny size, and are left out. Each request looks again before it sends a text.
+- Without a server or the model, a mail shows neither a card nor a bar, and no error.
+- Each text of a translation has a key of its own in a JSON object, and the format is forced on the model, so none is lost or changes its place. If an answer is still of no use, the texts go one by one.
+- A model that thinks first is told not to. The temperature is 0.
+- Closing the mail ends the connection, and Ollama then stops.
+- Kept texts carry a number made from the name of the model, so another model makes them again. An update of a model under the same name does not.
+- The language comes from `whatlang`, with a list of words to tell Norwegian from Danish, which it confused. In pieces of 120 letters from Universal Dependencies, 383 of 500 Norwegian ones were found and none was taken for Danish; the others got no answer. `lingua` found more but took Catalan, Romanian and Icelandic for other languages, and adds about 100 MB.
+- The script that finds the visible text (`render/frame.js`) was run in WebKitGTK 2.52. One way to hide text got through there, a small `zoom`; it is closed now.
 
-| Place | Today | Needed |
-|---|---|---|
-| `crates/apple-bridge/src/stand_in.rs` | Answers "unsupported" to everything on Linux | Stays the answer when no model is set up |
-| `crates/core/src/summary.rs` | `model()` and `with_macos()` go straight to the bridge | A choice of provider. `MailService::summarize_message` already takes the summariser as a closure |
-| `crates/core/src/translate.rs` | `availability()` and `with_macos()` go straight to the bridge | The same. `MailService::translate_message` takes the translator as a closure |
-| `language_of()` in `translate.rs` | Asks macOS; on Linux there is never an answer | A detector that works offline. **Do this first:** without a language, a mail gets neither a translation nor a summary |
-| `apps/desktop/src-tauri/src/summary.rs`, `translation.rs` | Call `with_macos` | Call the chosen provider |
-| `apps/desktop/src/lib/settings/Settings.svelte` | Hides both settings pages on Linux | Show them, with the address of the server and the model |
-| `apps/desktop/src/lib/strings.ts` | Texts name macOS, Apple and "this Mac" | Texts for Linux |
+### Models tried on Linux
 
-### What it has to do
+On 2026-12-29, with Ollama 0.33.3 on 4 processor cores without a graphics card: 9 made-up mails, 3 in each of English, Norwegian and Turkish, one summary and one translation of each. Claude read the results and knew which model wrote them, so this is a first look and not the evaluation used for Apple's model.
 
-- Connect to this computer only (loopback) and follow no redirect. Check this in the core, not only in the window. A model that the server itself runs in the cloud must not be used: Ollama offers such models too.
-- Without a server or a model, everything else works as today, and no error is shown over a mail.
-- A translator gets a list of texts and must return as many, in the same order. Texts with links have numbered tags (`<x1>…</x1>`) in them; `render/translate.rs` handles an answer that loses them.
-- Closing the mail stops the work (`Cancel`), and the UI never waits for the model.
-- Kept summaries and translations carry a version (`VERSION` in both files). It must also tell providers and models apart, or a change of model keeps showing the old text.
-- A mail can hold instructions for the model. The model gets no tools, and its answer is shown as text, never as markup. A summary uses only the text that the frame script (`render/frame.js`) reports as visible. Its test runs in WebKit on macOS only, so check it in WebKitGTK.
-- Logs hold no mail text and no answer of the model ([CONTRIBUTING.md](../CONTRIBUTING.md#logs)).
+| Model | Download | Summary | Translation | What was wrong |
+|---|---|---|---|---|
+| Gemma 3 1B | 0.8 GB | 7 to 11 s | 12 to 17 s | Not usable: 4 of 9 mails were not translated at all, Danish and Swedish instead of Norwegian, wrong facts in summaries. It followed an instruction hidden in a mail and wrote that the reader had won a prize |
+| Gemma 3 4B | 3.4 GB | 17 to 28 s | 33 to 43 s | Wrong facts or words in at least 5 of 9 translations, such as a match on Monday instead of Sunday and a month that was not in the mail |
+| **Gemma 4 E2B** | 4.6 GB | 18 to 36 s | 30 to 54 s | Small slips in translations; one summary mixed up who needs help, one wrote “five,200 kroner” |
+| Gemma 4 E4B | 6.6 GB | 24 to 55 s | 45 to 81 s | The best; small slips only |
 
-### Not known yet
+- **Recommended: `gemma4:e2b`.** It took about 30 % less time than E4B for nearly the same result. E4B is the better choice on a fast computer. The settings offer every local model that Ollama has.
+- The two Gemma 4 models and Gemma 3 4B translated the instruction like any other text. All four kept every link; where a model loses the marks of a link, it is listed below its text.
+- The same slip came from the three larger models: a Turkish “we brought your parcel to your address, but nobody was home” became “we delivered your parcel”. The original of a translated mail is one click away.
+- Not measured: a graphics card, other families of models, and real mail.
 
-- How good a local model translates: only summaries were measured. Measure Turkish, Norwegian and English before choosing a default model.
-- The 45 messages of the evaluation come from real mail and are not in the repository. A contributor needs made-up mails; the maintainer can run the evaluation.
-- Speed and memory on a usual Linux computer without a GPU.
+`ROLIGMAIL_MODEL=gemma4:e2b cargo test -p roligmail-core --test local_model_live -- --ignored --nocapture` writes the texts and times for any model.
 
 ## Option B: a model inside Roligmail
 
@@ -131,12 +131,12 @@ Gemma 4 E2B is large for a feature that only summarises, so smaller models are m
 
 | Model | Download | Licence | Turkish and Norwegian | Measured by us |
 |---|---|---|---|---|
-| Gemma 3 1B | 0.81 GB | Gemma terms | not listed on the page read | no |
+| Gemma 3 1B | 0.81 GB | Gemma terms | not listed on the page read | not usable, see [the models tried on Linux](#models-tried-on-linux) |
 | EuroLLM 1.7B | 1.05 GB | Apache 2.0 | both listed | no |
 | Ministral 3 3B | 2.15 GB | Apache 2.0 | neither among its 11 listed languages | no |
 | Gemma 4 E2B | about 3.4 GB | Apache 2.0 | yes, in our evaluation | coverage 0.83, 3 errors in 45 |
 
-- **First candidate: EuroLLM 1.7B**, then Gemma 3 1B. Same 45 messages and same gate as for Apple's model. The smallest one that passes is used; if none does, Gemma 4 E2B.
+- **First candidate: EuroLLM 1.7B**. Same 45 messages and same gate as for Apple's model. The smallest one that passes is used; if none does, Gemma 4 E2B.
 - Missing details are fine in an overview, which helps the small models. A wrong summary is worse than none, so the limit on errors is not raised to save space.
 - Left out: Tiny Aya 3.35B (non-commercial licence), Salamandra 2B (lists only Nynorsk, no Turkish), Borealis 1B (Norwegian only).
 - The GPU is used where possible, otherwise the CPU. Speed on a CPU is not measured.
@@ -154,7 +154,7 @@ Looked at and not proposed as the base:
 - **Foundry Local** (Microsoft; Windows, Linux and macOS, with a Rust SDK): would save us the engine and the download code. Gemma was not confirmed in its catalogue. Compare it with llama.cpp before writing engine code.
 - **Linux** has no model of its own that an app can rely on.
 
-`core::ai` therefore gets a provider interface when the second provider is written, not before. The Linux work above is that second provider.
+A third provider goes beside the two in `core/src/ai.rs`.
 
 ## Sources
 

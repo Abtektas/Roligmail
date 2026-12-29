@@ -15,7 +15,7 @@ impl Store {
         gm_msgid: u64,
         source: &str,
         target: &str,
-        version: u32,
+        version: i64,
     ) -> Result<Option<Texts>> {
         let json: Option<String> = self
             .conn
@@ -40,7 +40,7 @@ impl Store {
         gm_msgid: u64,
         source: &str,
         target: &str,
-        version: u32,
+        version: i64,
         texts: &Texts,
     ) -> Result<()> {
         let json = serde_json::to_string(texts)

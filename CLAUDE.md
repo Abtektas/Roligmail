@@ -1,6 +1,6 @@
 # Working on Roligmail with Claude
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) (build, checks, pull requests), the Status section of [README.md](README.md) (tested, not tested, missing, known problems) and the [roadmap](docs/roadmap.md). [Several accounts](docs/f7-accounts.md) are built, but not yet tried with a second real one. Planned for later: [translation and summaries on Linux](docs/f6-local-llm.md#linux-translation-and-summaries).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) (build, checks, pull requests), the Status section of [README.md](README.md) (tested, not tested, missing, known problems) and the [roadmap](docs/roadmap.md). [Several accounts](docs/f7-accounts.md) are built, but not yet tried with a second real one. On Linux, [translations and summaries](docs/f6-local-llm.md#linux-translation-and-summaries) come from Ollama.
 
 ## Rules
 
@@ -18,7 +18,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (build, checks, pull requests), th
 
 - **Schema version 4.** Some databases were opened by an early build whose version 4 is not the one in `main`. The repair in `migrate()` (`crates/core/src/store/migrations.rs`) and its test must stay. When two open branches add a migration, the one merged later takes the next number. An older build cannot open a newer database: copy the data folder before the first start with a new migration.
 - **Draft digests** are stored in the database. Changing what `compose::html_to_text` returns would make every synced draft look edited. Text for showing a mail comes from `mail_text`.
-- **Text for summaries** comes from the page itself in WebKit (`crates/core/src/render/frame.js`). Finding hidden text by reading CSS in Rust was tried, missed many cases and could crash the app.
+- **Text for summaries** comes from the page itself in WebKit (`crates/core/src/render/frame.js`). Finding hidden text by reading CSS in Rust was tried, missed many cases and could crash the app. WebKitGTK measures some things differently, so run `frame_text` there too after a change (`xvfb-run cargo test -p roligmail-core --test frame_text -- --ignored`).
 - **Speed of lists.** A list with fewer hits than one page makes SQLite ask every conversation. `Starred`, `Spam` and `Trash` therefore collect their threads first (`store/threads.rs`). Time new list queries on a large mailbox.
 - **CI.** GitHub is sometimes short of macOS runners. A job that ends after about 15 minutes with no steps is not a fault of the code: run it again.
 

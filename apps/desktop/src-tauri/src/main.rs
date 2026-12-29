@@ -93,7 +93,12 @@ fn main() {
                 .map(str::to_owned);
             tauri::async_runtime::spawn(async move {
                 let state = app.state::<AppState>();
-                let response = scheme::serve(&state, &uri, range.as_deref()).await;
+                let maker = app
+                    .state::<settings::SettingsFile>()
+                    .get()
+                    .provider()
+                    .maker();
+                let response = scheme::serve(&state, maker, &uri, range.as_deref()).await;
                 responder.respond(response);
             });
         })
@@ -220,6 +225,7 @@ fn main() {
             preferences::set_open_at_login,
             preferences::notification_permission,
             preferences::summary_model,
+            preferences::local_models,
             preferences::open_model_settings,
             preferences::allowed_senders,
             preferences::forget_sender,

@@ -1,4 +1,4 @@
-//! Translating the open mail, on this Mac (`roligmail_core::translate`). The
+//! Translating the open mail, on this computer (`roligmail_core::translate`). The
 //! window names a mail; the language, the text and the user's choice for that
 //! language are looked up here.
 
@@ -8,8 +8,9 @@ use crate::platform::system;
 use crate::settings::{Choice, SettingsFile, Translation};
 use crate::state::{AppState, Service};
 use crate::work::Work;
+use roligmail_core::ai::Provider;
 use roligmail_core::service::Show;
-use roligmail_core::translate::{self, Availability, Cancel, Outcome, Stopped};
+use roligmail_core::translate::{Availability, Cancel, Outcome, Stopped};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::async_runtime::spawn_blocking;
@@ -76,7 +77,7 @@ fn wanted(settings: &Translation, source: &str, target: &str) -> Option<bool> {
 }
 
 /// `None`: the mail is in the user's language, in one that is not clear or
-/// not wanted, or in one macOS cannot translate.
+/// not wanted, or in one that cannot be translated now.
 #[tauri::command]
 pub async fn translation_offer(
     state: State<'_, AppState>,
@@ -84,13 +85,18 @@ pub async fn translation_offer(
     msgid: MailId,
 ) -> CmdResult<Option<Offer>> {
     let (svc, id) = of(&state, msgid)?;
-    let settings = settings.get().translation;
-    spawn_blocking(move || offer(&svc, id, &settings))
+    let settings = settings.get();
+    spawn_blocking(move || offer(&svc, id, &settings.translation, &settings.provider()))
         .await
         .map_err(err)?
 }
 
-fn offer(svc: &Arc<Service>, id: u64, settings: &Translation) -> CmdResult<Option<Offer>> {
+fn offer(
+    svc: &Arc<Service>,
+    id: u64,
+    settings: &Translation,
+    provider: &Provider,
+) -> CmdResult<Option<Offer>> {
     let Some(source) = svc.message_language(id).map_err(err)? else {
         return Ok(None);
     };
@@ -98,7 +104,7 @@ fn offer(svc: &Arc<Service>, id: u64, settings: &Translation) -> CmdResult<Optio
     let Some(always) = wanted(settings, &source, &target) else {
         return Ok(None);
     };
-    let installed = match translate::availability(&source, &target).map_err(err)? {
+    let installed = match provider.availability(&source, &target).map_err(err)? {
         Availability::Installed => true,
         Availability::NotInstalled => false,
         Availability::Unsupported => return Ok(None),
@@ -121,11 +127,12 @@ pub async fn translate(
     show: dto::Show,
 ) -> CmdResult<Answer> {
     let (svc, id) = of(&state, msgid)?;
-    let target = target(&settings.get().translation);
+    let settings = settings.get();
+    let target = target(&settings.translation);
     translations
         .0
         .run(msgid, move |cancel| {
-            run(&svc, id, show.into(), &target, cancel)
+            run(&svc, id, show.into(), &target, &settings.provider(), cancel)
         })
         .await
 }
@@ -135,14 +142,21 @@ fn run(
     id: u64,
     show: Show,
     target: &str,
+    provider: &Provider,
     cancel: &Cancel,
 ) -> CmdResult<Answer> {
     let Some(source) = svc.message_language(id).map_err(err)? else {
         return Ok(Answer::Unsupported);
     };
-    let mut macos = translate::with_macos(&source, target, cancel);
+    let mut translator = provider.translator(&source, target, cancel);
     let done = svc
-        .translate_message(id, show, (&source, target), &mut macos)
+        .translate_message(
+            id,
+            show,
+            (&source, target),
+            provider.maker(),
+            &mut translator,
+        )
         .map_err(err)?;
     Ok(match done {
         Some(Outcome::Done(t)) => Answer::Done {
@@ -167,15 +181,19 @@ pub fn translation_settings(settings: State<'_, SettingsFile>) -> Translation {
     settings.get().translation
 }
 
-/// Which of `languages` this Mac can translate now, into the user's own.
+/// Which of `languages` this computer can translate now, into the user's own.
 #[tauri::command]
 pub async fn installed_languages(
     settings: State<'_, SettingsFile>,
     languages: Vec<String>,
 ) -> CmdResult<Vec<String>> {
-    let target = target(&settings.get().translation);
+    let settings = settings.get();
+    let target = target(&settings.translation);
+    let provider = settings.provider();
     let installed = move |code: &String| {
-        translate::availability(code, &target).is_ok_and(|a| a == Availability::Installed)
+        provider
+            .availability(code, &target)
+            .is_ok_and(|a| a == Availability::Installed)
     };
     spawn_blocking(move || languages.into_iter().filter(installed).collect())
         .await

@@ -164,6 +164,12 @@ Object.assign(api, {
   threadOpen: async () => {},
   takeTarget: async () => null,
   summary: async () => ({ kind: 'none' }),
+  summaryModel: async () => 'ready',
+  installedLanguages: async () => ['en', 'nb'],
+  localModels: async (address) =>
+    /\/\/(localhost|127\.0\.0\.1)\b/.test(address)
+      ? { kind: 'found', models: [{ name: 'gemma4:e2b', size: 4.6e9 }, { name: 'gemma3:1b', size: 8.2e8 }] }
+      : { kind: 'elsewhere' },
   stopSummary: async () => {},
   translationOffer: async () => null,
   newVersion: async () => (q.has('update') ? { version: '0.2.0', installs: true, page: 'https://x.example' } : null),

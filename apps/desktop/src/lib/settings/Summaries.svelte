@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import { api, type SummaryModel, type SummarySettings } from '../api';
   import { languageName } from '../languages';
+  import { linux } from '../platform';
   import { strings } from '../strings';
+  import LocalModel from './LocalModel.svelte';
   import Pick from './Pick.svelte';
   import Row from './Row.svelte';
   import type { PageProps } from './Settings.svelte';
@@ -12,11 +14,13 @@
   const text = strings.prefs.summary;
   let model = $state<SummaryModel | null>(null);
 
-  const look = () =>
+  function look() {
+    if (linux) return;
     void api.summaryModel().then(
       (m) => (model = m),
       () => {},
     );
+  }
   onMount(look);
 
   const when = $derived(!settings.summaries ? 'off' : settings.summary.onRequest ? 'ask' : 'auto');
@@ -27,12 +31,16 @@
 <!-- Back from System Settings, the model may be there. -->
 <svelte:window onfocus={look} />
 
-<Row name={text.model} note={text.modelNote}>
-  {#if model}<span class={{ ready: model === 'ready' }}>{text.states[model]}</span>{/if}
-  {#if model === 'off'}
-    <button class="plain" onclick={() => run(api.openModelSettings)}>{strings.prefs.systemSettings}</button>
-  {/if}
-</Row>
+{#if linux}
+  <LocalModel {settings} {change} />
+{:else}
+  <Row name={text.model} note={text.modelNote}>
+    {#if model}<span class={{ ready: model === 'ready' }}>{text.states[model]}</span>{/if}
+    {#if model === 'off'}
+      <button class="plain" onclick={() => run(api.openModelSettings)}>{strings.prefs.systemSettings}</button>
+    {/if}
+  </Row>
+{/if}
 <Pick
   id="set-when"
   name={text.when}

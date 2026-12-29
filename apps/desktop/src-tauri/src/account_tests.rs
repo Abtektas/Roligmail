@@ -12,6 +12,7 @@ use crate::summary::{self, Summaries, Summary};
 use crate::translation::{self, Answer, Translations};
 use roligmail_core::CoreError;
 use roligmail_core::accounts::{AccountNo, InAccount};
+use roligmail_core::ai::Maker;
 use roligmail_core::blobs::BlobStore;
 use roligmail_core::compose::{Draft, DraftId};
 use roligmail_core::mime;
@@ -94,14 +95,15 @@ fn service(dir: &Path, n: u32) -> Service {
             .store_body(acct, id, &hash, raw.len() as u64, &parsed)
             .unwrap();
     }
-    // Only macOS tells the language of a mail, and without it there is no summary.
-    if cfg!(target_os = "macos") {
-        let long = "The board has asked three firms for a price. ".repeat(40);
-        let made = svc.summarize_message(BOTH, &long, Options::default(), &mut |_| {
-            Ok(Outcome::Done(format!("Summary of {n}")))
-        });
-        assert!(made.unwrap().is_some());
-    }
+    let long = "The board has asked three firms for a price. ".repeat(40);
+    let made = svc.summarize_message(
+        BOTH,
+        &long,
+        Options::default(),
+        Maker::default(),
+        &mut |_| Ok(Outcome::Done(format!("Summary of {n}"))),
+    );
+    assert!(made.unwrap().is_some());
     svc
 }
 
@@ -551,10 +553,6 @@ async fn gmail_is_asked_over_the_connection_of_the_account() {
 }
 
 #[tokio::test]
-#[cfg_attr(
-    not(target_os = "macos"),
-    ignore = "needs the language detection of macOS"
-)]
 async fn summaries_and_translations_are_of_the_mail_that_was_named() {
     let w = Window::new();
     let look = |m| summary::summary(w.state(), w.get(), w.get(), m, None);
@@ -572,7 +570,7 @@ async fn summaries_and_translations_are_of_the_mail_that_was_named() {
     assert_eq!(look(mail(2, BOTH)).await, Ok(Summary::None));
     summary::stop_summary(w.get(), mail(2, BOTH));
 
-    // The language of so short a text is not clear, so macOS is not asked.
+    // The language of so short a text is not clear, so nobody is asked.
     let offer = |n| translation::translation_offer(w.state(), w.get(), mail(n, ONLY_SECOND));
     assert_eq!(offer(2).await, Ok(None));
     assert!(offer(1).await.is_err());
@@ -648,7 +646,7 @@ async fn an_opened_mail_and_its_routes_come_from_one_account() {
     let w = Window::new();
     let get = async |path: String| {
         let uri = format!("mail://localhost/{path}");
-        let r = scheme::serve(&w.state(), &uri, None).await;
+        let r = scheme::serve(&w.state(), Maker::default(), &uri, None).await;
         let status = r.status().as_u16();
         (status, String::from_utf8_lossy(r.body()).into_owned())
     };

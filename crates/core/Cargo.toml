@@ -54,6 +54,7 @@ zstd = "0.14.5"
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
+whatlang = "0.18.0"
 zbus-secret-service-keyring-store = { version = "2.0.0", features = ["crypto-rust"] }
 
 [[test]]

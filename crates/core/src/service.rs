@@ -6,6 +6,7 @@ mod secure;
 pub use secure::{CardKey, Correspondent, Security};
 
 use crate::accounts::{self, AccountNo, InAccount};
+use crate::ai::Maker;
 use crate::auth::{AppPassword, KeychainStore, Login, OAuthClient, Provider, TokenManager};
 use crate::blobs::{BlobHash, BlobStore};
 use crate::compose::import;
@@ -859,7 +860,8 @@ where
             .and_then(|parsed| translate::language(&parsed)))
     }
 
-    /// [`Self::render_message`] and the subject, translated with `translate`.
+    /// [`Self::render_message`] and the subject, translated with `translate`,
+    /// which is of `maker`.
     /// Only what is not in the database yet is asked for, and then kept.
     /// `None` until the body is downloaded. May take seconds.
     pub fn translate_message(
@@ -867,6 +869,7 @@ where
         gm_msgid: u64,
         show: Show,
         (source, target): (&str, &str),
+        maker: Maker,
         translate: &mut Translate,
     ) -> Result<Option<Outcome<Translated>>> {
         if self.opened(gm_msgid).is_some() {
@@ -880,7 +883,7 @@ where
             plain: show.plain,
             remote: self.image_policy(gm_msgid, show.images)?,
         };
-        let version = translate::VERSION;
+        let version = maker.version(translate::VERSION);
         let kept = self
             .lock()
             .translation(self.acct, gm_msgid, source, target, version)?;
@@ -910,9 +913,15 @@ where
         Ok(Some(Outcome::Done(Translated { subject, body })))
     }
 
-    /// The summary of a mail that was made with `options` and kept.
-    pub fn kept_summary(&self, gm_msgid: u64, options: summary::Options) -> Result<Option<String>> {
-        self.lock().summary(self.acct, gm_msgid, options.version())
+    /// The summary of a mail that `maker` made with `options` and that was kept.
+    pub fn kept_summary(
+        &self,
+        gm_msgid: u64,
+        options: summary::Options,
+        maker: Maker,
+    ) -> Result<Option<String>> {
+        let version = maker.version(options.version());
+        self.lock().summary(self.acct, gm_msgid, version)
     }
 
     /// What to ask the model about a mail; `None` when it gets no summary.
@@ -951,16 +960,18 @@ where
         Ok(self.summary_request(gm_msgid, &text, options)?.is_some())
     }
 
-    /// The summary of a mail, kept or made now with `summarize`. `None` when
+    /// The summary of a mail, kept or made now with `summarize`, which
+    /// is of `maker`. `None` when
     /// it gets none. May take seconds.
     pub fn summarize_message(
         &self,
         gm_msgid: u64,
         text: &str,
         options: summary::Options,
-        summarize: &mut dyn FnMut(&summary::Request) -> Result<Outcome<String>>,
+        maker: Maker,
+        summarize: &mut summary::Summarize,
     ) -> Result<Option<String>> {
-        if let Some(kept) = self.kept_summary(gm_msgid, options)? {
+        if let Some(kept) = self.kept_summary(gm_msgid, options, maker)? {
             return Ok(Some(kept));
         }
         let Some(request) = self.summary_request(gm_msgid, text, options)? else {
@@ -973,8 +984,9 @@ where
         let Some(text) = summary::tidy(&answer, options) else {
             return Ok(None);
         };
+        let version = maker.version(options.version());
         self.lock()
-            .save_summary(self.acct, gm_msgid, options.version(), &text)?;
+            .save_summary(self.acct, gm_msgid, version, &text)?;
         Ok(Some(text))
     }
 

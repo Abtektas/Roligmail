@@ -38,8 +38,9 @@
   // What an element does to the text in it: null when it hides it. `back` is
   // the colour behind the text, null over a picture, and `box` where text shows.
   function look(el, up, clips) {
-    var s = getComputedStyle(el), opacity = up.opacity * s.opacity, bg = colour(s.backgroundColor), ink = colour(s.webkitTextFillColor);
-    if (s.display === 'none' || opacity < 0.1 || !bg || !ink || s.clipPath !== 'none' || s.clip !== 'auto' || s.filter !== 'none' ||
+    var s = getComputedStyle(el), opacity = up.opacity * s.opacity, zoom = up.zoom * (parseFloat(s.zoom) || 1), bg = colour(s.backgroundColor), ink = colour(s.webkitTextFillColor);
+    // Newer versions of WebKit give the sizes in it without its zoom.
+    if (s.display === 'none' || opacity < 0.1 || zoom < 0.5 || !bg || !ink || s.clipPath !== 'none' || s.clip !== 'auto' || s.filter !== 'none' ||
       s.transform !== 'none' || s.scale !== 'none' || s.rotate !== 'none' || s.webkitMaskImage !== 'none' ||
       s.mixBlendMode !== 'normal' || s.contentVisibility === 'hidden' || s.webkitTextSecurity !== 'none' || el.getAnimations().length) return null;
     var back = up.back, box = up.box, r = el.getBoundingClientRect();
@@ -49,7 +50,7 @@
       box = { left: Math.max(box.left, r.left), top: Math.max(box.top, r.top), right: Math.min(box.right, r.right), bottom: Math.min(box.bottom, r.bottom) };
     }
     var seen = s.visibility === 'visible' && parseFloat(s.fontSize) >= MIN_SIZE && el.checkVisibility();
-    return { back: back, box: box, opacity: opacity, ink: ink, seen: seen };
+    return { back: back, box: box, opacity: opacity, zoom: zoom, ink: ink, seen: seen };
   }
   function shows(l, rect, first) {
     if (!l.seen || rect.width < 2 || first.height < MIN_SIZE || !inside(rect, l.box)) return false;
@@ -81,7 +82,7 @@
       right: innerWidth * (cuts(edge.overflowX) ? 1 : 3) - scrollX,
       bottom: cuts(edge.overflowY) ? innerHeight - scrollY : Infinity
     };
-    var top = look(root, { back: { rgb: page.rgb }, box: all, opacity: 1 }, false);
+    var top = look(root, { back: { rgb: page.rgb }, box: all, opacity: 1, zoom: 1 }, false);
     // The backgrounds of the root and, without one, of the body fill the page;
     // the same goes for `overflow`, which then clips nothing.
     top.back.box = null;

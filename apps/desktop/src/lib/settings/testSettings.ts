@@ -9,6 +9,7 @@ export const defaults: Settings = {
   translation: { target: null, languages: {}, others: null },
   summaries: true,
   summary: { onRequest: false, translate: false, length: 'normal', mails: 'most' },
+  localModel: { address: 'http://127.0.0.1:11434', name: null },
   alwaysShowImages: false,
   undoSendSecs: 10,
   cardLibrary: null,
