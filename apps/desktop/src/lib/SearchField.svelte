@@ -6,11 +6,13 @@
 
   let {
     value = $bindable(''),
+    placeholder = strings.searchPlaceholder,
     onsubmit,
     onescape,
     onsummon,
   }: {
     value?: string;
+    placeholder?: string;
     onsubmit?: (q: string) => void;
     onescape?: () => void;
     /** The shortcut was pressed: uncover the field if something is over it. */
@@ -44,8 +46,8 @@
     <input
       bind:this={input}
       bind:value
-      placeholder={strings.searchPlaceholder}
-      aria-label={strings.searchPlaceholder}
+      {placeholder}
+      aria-label={placeholder}
       spellcheck="false"
       autocomplete="off"
       onfocus={() => (focused = true)}

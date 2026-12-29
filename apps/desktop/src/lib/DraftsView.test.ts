@@ -17,6 +17,7 @@ const flush = async () => {
 };
 
 const row = (id: string, subject: string, updatedAt: number): DraftSummary => ({
+  account: Number(id.split('-').at(-2) ?? 1),
   id,
   kind: 'new',
   to: ['bob@x.com'],
@@ -144,4 +145,24 @@ test('dates_follow_the_day_when_the_window_comes_back', async () => {
   // Only the date changed: nothing was read again.
   expect(list).toHaveBeenCalledTimes(1);
   vi.useRealTimers();
+});
+
+test('drafts_of_all_accounts_are_in_one_list_and_name_theirs', async () => {
+  vi.spyOn(api, 'listDrafts').mockImplementation(async (account) => {
+    if (account === 3) throw 'broken';
+    return account === 1 ? [row('1-1', 'new', 300), row('1-2', 'old', 100)] : [row('2-1', 'middle', 200)];
+  });
+  const discard = vi.spyOn(api, 'discardDraft').mockResolvedValue();
+  render(ConfirmDialog);
+  render(DraftsView, { accounts: [1, 2, 3], names: { 1: 'me', 2: 'club', 3: 'work' } });
+  await flush();
+  const rows = screen.getAllByTestId('draft-subject').map((e) => e.closest('button')!.textContent);
+  expect(rows.map((r) => r!.match(/(new|middle|old)\s*(me|club)/)?.slice(1))).toEqual([['new', 'me'], ['middle', 'club'], ['old', 'me']]);
+  expect(screen.getByText('broken')).toBeTruthy();
+
+  await fireEvent.click(screen.getAllByRole('button', { name: strings.discardDraft })[1]);
+  await flush();
+  await fireEvent.click(screen.getByText(strings.discard));
+  await flush();
+  expect(discard).toHaveBeenCalledWith('2-1', 1);
 });

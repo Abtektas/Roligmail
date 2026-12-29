@@ -3,6 +3,7 @@
 
 use crate::dto::{self, MailId, RowId};
 use crate::logging;
+use crate::merge;
 use crate::notify::{self, Target};
 use crate::platform::files::sanitize_filename;
 use crate::platform::notifications;
@@ -16,6 +17,7 @@ use roligmail_core::auth::KeychainStore;
 use roligmail_core::compose::DraftId;
 use roligmail_core::lock::private_dir;
 use roligmail_core::mime::{Disposition, PartInfo};
+use roligmail_core::search::parse_query;
 use roligmail_core::service::{MailService, MicrosoftClient, UndoToken};
 use roligmail_core::store::OutboxId;
 use roligmail_core::{AuthError, CoreError};
@@ -40,6 +42,29 @@ pub fn svc(state: &AppState, account: AccountNo) -> CmdResult<Arc<Service>> {
 /// The service that holds `id`, and the id as that service knows it.
 pub fn of<T>(state: &AppState, id: InAccount<T>) -> CmdResult<(Arc<Service>, T)> {
     Ok((svc(state, id.account)?, id.id))
+}
+
+/// What `read` gives for each account that is open, in order. One that fails is
+/// left out, so that it does not hide the others; an error only if all fail.
+fn of_each<T>(
+    state: &AppState,
+    read: impl Fn(&Service) -> CmdResult<Vec<T>>,
+) -> CmdResult<Vec<Vec<T>>> {
+    let mut lists = Vec::new();
+    let mut failed = None;
+    for svc in state.services() {
+        match read(&svc) {
+            Ok(list) => lists.push(list),
+            Err(e) => {
+                tracing::warn!(account = %svc.number(), "left out of the list of all accounts");
+                failed = Some(e);
+            }
+        }
+    }
+    match failed {
+        Some(e) if lists.is_empty() => Err(e),
+        _ => Ok(lists),
+    }
 }
 
 /// `~/.config/mailclient/client_secret.json`, shared with `mailctl`.
@@ -259,26 +284,46 @@ pub fn unread_counts(state: State<'_, AppState>, account: AccountNo) -> CmdResul
 
 /// One keyset page of the thread list, newest first. Local only. With
 /// `unread`, only conversations with unread mail, and those named in it.
+/// Without `account`, those of every open account in one list.
 #[tauri::command]
 pub fn list_threads(
     state: State<'_, AppState>,
-    account: AccountNo,
+    account: Option<AccountNo>,
     view: dto::ViewName,
     cursor: Option<dto::Cursor>,
     limit: u32,
     unread: Option<Vec<MailId>>,
 ) -> CmdResult<Vec<dto::Thread>> {
-    let after = cursor.map(|c| c.of(account)).transpose()?;
-    let (view, limit) = (view.into(), limit.min(1000));
-    let svc = svc(&state, account)?;
-    let rows = match unread {
-        Some(keep) => svc.list_unread_threads(view, &dto::bare(account, keep)?, after, limit),
-        None => svc.list_threads(view, after, limit),
-    }
-    .map_err(err)?;
+    let limit = limit.min(1000);
+    let list = |svc: &Service, after, keep: Option<Vec<u64>>| -> CmdResult<Vec<dto::Thread>> {
+        let rows = match keep {
+            Some(keep) => svc.list_unread_threads(view.into(), &keep, after, limit),
+            None => svc.list_threads(view.into(), after, limit),
+        };
+        let row = |t| dto::Thread::new(svc.number(), t);
+        Ok(rows.map_err(err)?.into_iter().map(row).collect())
+    };
+    let rows = match account {
+        Some(account) => {
+            let after = cursor.map(|c| c.of(account)).transpose()?;
+            let keep = unread.map(|ids| dto::bare(account, ids)).transpose()?;
+            list(&*svc(&state, account)?, after, keep)?
+        }
+        None => {
+            let lists = of_each(&state, |svc| {
+                let account = svc.number();
+                let own = |ids: &Vec<MailId>| {
+                    let own = ids.iter().filter(|i| i.account == account);
+                    own.map(|i| i.id).collect()
+                };
+                let after = cursor.as_ref().map(|c| c.within(account));
+                list(svc, after, unread.as_ref().map(own))
+            })?;
+            merge::by_date(lists, |t| t.last_date, limit as usize)
+        }
+    };
     log_first_list();
-    let row = |t| dto::Thread::new(account, t);
-    Ok(rows.into_iter().map(row).collect())
+    Ok(rows)
 }
 
 /// Logs once how long after process start the first list page was served
@@ -604,18 +649,30 @@ pub async fn save_attachment(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-/// Local search only; never touches the network.
+/// Local search only; never touches the network. Without `account`, in every
+/// open account.
 #[tauri::command]
 pub fn search_local(
     state: State<'_, AppState>,
-    account: AccountNo,
+    account: Option<AccountNo>,
     q: String,
     limit: u32,
 ) -> CmdResult<Vec<dto::Hit>> {
-    let svc = svc(&state, account)?;
-    let hits = svc.search_local(&q, limit.min(200)).map_err(err)?;
-    let hit = |h| dto::Hit::new(account, h);
-    Ok(hits.into_iter().map(hit).collect())
+    let limit = limit.min(200);
+    let search = |svc: &Service| -> CmdResult<Vec<dto::Hit>> {
+        let hits = svc.search_local(&q, limit).map_err(err)?;
+        let hit = |h| dto::Hit::new(svc.number(), h);
+        Ok(hits.into_iter().map(hit).collect())
+    };
+    if let Some(account) = account {
+        return search(&*svc(&state, account)?);
+    }
+    let lists = of_each(&state, search)?;
+    // Best first, or newest first when the query has no words to rank by.
+    Ok(match parse_query(&q).fts() {
+        Some(_) => merge::in_turn(lists, limit as usize),
+        None => merge::by_date(lists, |h| h.date, limit as usize),
+    })
 }
 
 /// Extra hits from Gmail (`X-GM-RAW`), skipping threads already shown.

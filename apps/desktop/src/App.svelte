@@ -10,11 +10,9 @@
     onEvent,
     scopeOf,
     showAccount,
-    shownAccount,
     type Account,
     type AccountNo,
     type Counts,
-    type Health,
     type OfAccount,
     type Page,
     type SyncBusy,
@@ -22,7 +20,8 @@
     type View,
   } from './lib/api';
   import { strings } from './lib/strings';
-  import { loadAccounts, openAccounts, signingIn } from './lib/accounts';
+  import { draftsOf, loadAccounts, namesOf, openAccounts, signingIn } from './lib/accounts';
+  import { worst } from './lib/healthStatus';
   import Banner from './lib/Banner.svelte';
   import Sidebar from './lib/Sidebar.svelte';
   import SignIn from './lib/SignIn.svelte';
@@ -46,16 +45,26 @@
 
   /** The account whose mail shows; `null` when none is open, unset before that is known. */
   let account = $state<Account | null | undefined>(undefined);
+  /** The mail of every open account shows; `account` is the one that showed last. */
+  let all = $state(false);
+  const shown = $derived(all ? $openAccounts : account ? [account] : []);
+  const shownNumbers = $derived(shown.map((a) => a.number));
+  const shows = (number: AccountNo) => shownNumbers.includes(number);
+  /** Changes when the window goes on to other mail. */
+  const place = $derived(all ? 'all' : account?.number);
+  const names = $derived(all ? namesOf(shown) : null);
+  /** Says whose trouble it is, where that is not clear. */
+  const of = (a: Account, text: string) => (all ? strings.accounts.of(a.email, text) : text);
 
-  /** Shows the mail of `next`. A mail being written stays: it keeps its own account. */
-  function showMailOf(next: Account | null) {
-    const other = next?.number !== account?.number;
-    if (next) showAccount(next.number);
+  /** Shows the mail of `next`, or with `inAll` that of every account. A mail being written stays: it keeps its own account. */
+  function showMailOf(next: Account | null, inAll = false) {
+    const other = inAll !== all || (!all && next?.number !== account?.number);
+    if (next) showAccount(next.number, inAll);
     account = next;
+    all = inAll;
     if (other) {
       counts = null;
-      health = null;
-      syncBusy = false;
+      healths = {};
       draftCount = 0;
       replying = false;
       palette = null;
@@ -70,11 +79,17 @@
     if (next) showMailOf(next);
   }
 
-  // The account that shows was removed.
+  // An account came, or one that shows was removed.
   $effect(() => {
     const open = $openAccounts;
     untrack(() => {
-      if (account && !open.some((a) => a.number === account?.number)) showMailOf(open[0] ?? null);
+      if (!account) return;
+      const here = open.find((a) => a.number === account?.number);
+      const next = here ?? open[0] ?? null;
+      if (all && open.length > 1) {
+        showMailOf(next, true);
+        changed++;
+      } else if (all || !here) showMailOf(next);
     });
   });
 
@@ -83,15 +98,17 @@
     const wanted = $signingIn === from;
     if (wanted) signingIn.set(null);
     await loadAccounts();
-    if (wanted || next.number === account?.number || !account) showMailOf(next);
+    // Signing in again is no reason to leave the mail of all accounts.
+    const stay = all && (!wanted || from?.again);
+    if (!stay && (wanted || next.number === account?.number || !account)) showMailOf(next);
     if (!wanted) showToast(strings.accounts.added(next.email), null);
   };
 
   let view = $state<View>('primary');
   let counts = $state<Counts | null>(null);
-  let health = $state<Health | null>(null);
-  const problem = $derived(health?.problem);
-  let syncBusy = $state(false);
+  /** Of the accounts that show. */
+  let healths = $state<Record<AccountNo, SyncStatus>>({});
+  const health = $derived(worst(Object.values(healths)));
   let query = $state('');
   let changed = $state(0);
   /** The thread shown over the list or the search results. */
@@ -106,9 +123,9 @@
   let draftCount = $state(0);
 
   async function countDrafts() {
-    const of = account?.number;
-    const drafts = await api.listDrafts().catch(() => []);
-    if (of === account?.number) draftCount = drafts.length;
+    const at = place;
+    const { drafts } = await draftsOf(shownNumbers);
+    if (at === place) draftCount = drafts?.length ?? 0;
   }
 
   function clearSearch() {
@@ -170,12 +187,13 @@
         run: () => void runCommand(c, msgid!),
       })),
       { id: 'new', title: strings.newMail, run: () => openComposer(emptyDraft()) },
-      { id: 'sync', title: strings.diag.syncNow, run: () => void api.syncNow(shownAccount()).catch(() => show('diagnostics')) },
+      { id: 'sync', title: strings.diag.syncNow, run: () => void Promise.all(shownNumbers.map(api.syncNow)).catch(() => show('diagnostics')) },
       ...(['primary', 'promotions', 'starred'] as const).map(folder),
       go('drafts', strings.drafts, () => show('drafts')),
       ...(['sent', 'all', 'spam', 'trash'] as const).map(folder),
+      ...(!all && $openAccounts.length > 1 ? [go('all-accounts', strings.accounts.all, () => showMailOf(account!, true))] : []),
       ...$openAccounts
-        .filter((a) => a.number !== account?.number)
+        .filter((a) => all || a.number !== account?.number)
         .map((a) => go(`account-${a.number}`, a.email, () => switchTo(a.number))),
       { id: 'add-account', title: strings.accounts.add, run: () => signingIn.set({ again: null }) },
       go('settings', strings.settings, () => show('settings')),
@@ -204,12 +222,18 @@
   }
 
   async function refresh() {
-    const of = account?.number;
-    if (of === undefined) return;
+    const at = place;
+    if (at === undefined) return;
     void countDrafts();
-    const [c, h] = await Promise.all([api.unreadCounts(), api.health()]);
-    if (of !== account?.number) return;
-    [counts, health, syncBusy] = [c, h, h.syncBusy];
+    const read = async (account: AccountNo) =>
+      [await api.unreadCounts(account), { ...(await api.health(account)), account }] as const;
+    // One that cannot be read does not hide the others.
+    const answers = await Promise.all(shownNumbers.map((n) => read(n).catch(() => null)));
+    const good = answers.filter((a) => a !== null);
+    if (at !== place || !good.length) return;
+    const sum = (of: keyof Counts) => good.reduce((n, [c]) => n + c[of], 0);
+    counts = { primary: sum('primary'), promotions: sum('promotions'), spam: sum('spam') };
+    healths = Object.fromEntries(good.map(([, h]) => [h.account, h]));
   }
 
   /** Goes where a clicked notification or the tray menu leads. An open composer stays. */
@@ -220,7 +244,8 @@
     // Its entries are for the mail that was open.
     palette = null;
     if (target.kind === 'diagnostics') return show('diagnostics');
-    switchTo(target.account);
+    // The mail of all accounts holds it too.
+    if (!all) switchTo(target.account);
     if (target.kind === 'account') return;
     show('list');
     view = 'primary';
@@ -236,18 +261,20 @@
     void loadCustom();
     const offs = [
       onEvent<SyncBusy>('sync-busy', (p) => {
-        if (p.account === shownAccount()) syncBusy = p.busy;
+        const h = healths[p.account];
+        if (h) healths[p.account] = { ...h, syncBusy: p.busy };
       }),
       onEvent<SyncStatus>('sync-status', (h) => {
-        if (h.account === shownAccount()) health = h;
+        // It does not know whether another process syncs.
+        if (shows(h.account)) healths[h.account] = { ...h, syncBusy: healths[h.account]?.syncBusy ?? false };
       }),
       onEvent<OfAccount>('threads-changed', (p) => {
-        if (p.account !== shownAccount()) return;
+        if (!shows(p.account)) return;
         changed++;
         refresh();
       }),
       onEvent<OfAccount>('new-mail', (p) => {
-        if (p.account === shownAccount()) refresh();
+        if (shows(p.account)) refresh();
       }),
       onEvent('open-target', followTarget),
       onEvent('menu-command', menuCommand),
@@ -269,7 +296,7 @@
         // The click may have launched the app.
         followTarget();
       });
-    const tick = setInterval(() => (health = health && { ...health }), 30_000);
+    const tick = setInterval(() => (healths = Object.fromEntries(Object.entries(healths).map(([n, h]) => [n, { ...h }]))), 30_000);
     return () => {
       clearInterval(tick);
       unsubComposer();
@@ -322,7 +349,9 @@
       {draftCount}
       accounts={$openAccounts}
       account={account.number}
+      {all}
       onaccount={switchTo}
+      onall={() => showMailOf(account!, true)}
       onadd={() => signingIn.set({ again: null })}
       oncompose={() => openComposer(emptyDraft())}
       ondrafts={() => show('drafts')}
@@ -334,21 +363,25 @@
       }}
     />
     <main>
-      {#if problem?.kind === 'signed_out'}
-        <Banner>{strings.signedOut}<button onclick={() => signingIn.set({ again: account! })}>{strings.signInAgain}</button></Banner>
-      {:else if problem?.kind === 'keychain'}
-        <Banner>{strings.keychainFailed(problem.detail)}</Banner>
-      {/if}
-      {#if syncBusy}
-        <Banner>{strings.syncBusy}</Banner>
-      {/if}
+      {#each shown as a (a.number)}
+        {const problem = $derived(healths[a.number]?.problem)}
+        {#if problem?.kind === 'signed_out'}
+          <Banner>{of(a, strings.signedOut)}<button onclick={() => signingIn.set({ again: a })}>{strings.signInAgain}</button></Banner>
+        {:else if problem?.kind === 'keychain'}
+          <Banner>{of(a, strings.keychainFailed(problem.detail))}</Banner>
+        {/if}
+        {#if healths[a.number]?.syncBusy}
+          <Banner>{of(a, strings.syncBusy)}</Banner>
+        {/if}
+      {/each}
       <Banner failures />
       <UpdateBanner />
-      {#key account.number}
+      {#key place}
         <div class={['panes', { split }]}>
           <section class={['column', { covered }]}>
             <SearchField
               bind:value={query}
+              placeholder={all ? strings.searchAll : undefined}
               onsubmit={(q) => {
                 page = 'list';
                 search = q;
@@ -362,7 +395,7 @@
             />
             <div class="stage">
               {#if page === 'drafts'}
-                <DraftsView />
+                <DraftsView accounts={shownNumbers} {names} />
               {:else}
                 <ThreadList
                   {view}
@@ -372,6 +405,7 @@
                   keys={listKeys}
                   follow={split}
                   openId={open?.thrid ?? null}
+                  {names}
                   onview={(v) => {
                     view = v;
                     if (split) open = null;
@@ -383,6 +417,8 @@
               {#if search !== null}
                 <SearchView
                   query={search}
+                  accounts={shownNumbers}
+                  {names}
                   active={!covered}
                   keys={listKeys}
                   follow={split}
@@ -396,7 +432,7 @@
             <section class={['reading', { covered: !split && peek }]}>
               {#if page === 'diagnostics'}
                 {@render top()}
-                <div class="sheet"><Diagnostics /></div>
+                <div class="sheet"><Diagnostics first={health?.account} /></div>
               {:else if page === 'settings'}
                 {@render top()}
                 <div class="sheet"><Settings email={account.email} /></div>

@@ -30,9 +30,13 @@ export interface Unsent {
 }
 
 let shown: AccountNo = 1;
-/** The account whose mail the window shows. Commands that name no id are for this one. */
+let all = false;
+/** The account whose mail the window shows, or showed last when it shows that of all. A new mail is from this one: never from "all". */
 export const shownAccount = () => shown;
-export const showAccount = (account: AccountNo) => void (shown = account);
+/** `inAll`: the lists and the search are for every open account. */
+export const showAccount = (account: AccountNo, inAll = false) => void ([shown, all] = [account, inAll]);
+/** For a command that only reads; `null` asks every open account. */
+const readFrom = () => (all ? null : shown);
 
 export interface Health {
   lastSuccessAt: number | null;
@@ -220,6 +224,7 @@ export interface Counts {
 }
 
 export interface Thread {
+  account: AccountNo;
   thrid: Id;
   lastDate: number;
   subject: string;
@@ -331,6 +336,7 @@ export interface Segment {
 }
 
 export interface Hit {
+  account: AccountNo;
   thrid: Id;
   msgid: Id;
   from: Sender;
@@ -382,6 +388,7 @@ export interface DraftDto {
 }
 
 export interface DraftSummary {
+  account: AccountNo;
   id: Id;
   kind: DraftKind;
   to: string[];
@@ -474,10 +481,10 @@ export const api = {
   /** Deletes its sign-in and its mail on this Mac. Ask the user first. */
   removeAccount: (account: AccountNo) => invoke<void>('remove_account', { account }),
   health: (account: AccountNo = shown) => invoke<Health>('health', { account }),
-  unreadCounts: () => invoke<Counts>('unread_counts', { account: shown }),
+  unreadCounts: (account: AccountNo = shown) => invoke<Counts>('unread_counts', { account }),
   /** With `unread`, only conversations with unread mail, and those named in it. */
   listThreads: (view: View, cursor: Cursor | null, limit: number, unread: Id[] | null) =>
-    invoke<Thread[]>('list_threads', { account: shown, view, cursor, limit, unread }),
+    invoke<Thread[]>('list_threads', { account: readFrom(), view, cursor, limit, unread }),
   getThread: (thrid: Id) => invoke<ThreadDetail>('get_thread', { thrid }),
   star: (msgid: Id, on: boolean) => invoke<void>('star', { msgid, on }),
   act: (thrid: Id, scope: Scope, action: ActionName) => invoke<Id[]>('act', { thrid, scope, action }),
@@ -487,9 +494,10 @@ export const api = {
   /** In the account of the mail `msgid`. */
   allowSender: (msgid: Id, sender: string) => invoke<void>('allow_sender', { msgid, sender }),
   openLink: (url: string) => invoke<void>('open_link', { url }),
-  searchLocal: (q: string, limit: number) => invoke<Hit[]>('search_local', { account: shown, q, limit }),
-  searchServer: (q: string, limit: number, exclude: Id[]) =>
-    invoke<Hit[]>('search_server', { account: shown, q, limit, exclude }),
+  searchLocal: (q: string, limit: number) => invoke<Hit[]>('search_local', { account: readFrom(), q, limit }),
+  /** `exclude`: threads of this account that show already. */
+  searchServer: (account: AccountNo, q: string, limit: number, exclude: Id[]) =>
+    invoke<Hit[]>('search_server', { account, q, limit, exclude }),
   /** Rust refuses a `risky` file that is not `confirmed`. */
   openAttachment: (msgid: Id, idx: number, confirmed: boolean) =>
     invoke<void>('open_attachment', { msgid, idx, confirmed }),
@@ -498,7 +506,7 @@ export const api = {
   /** Another account sends it from now on. Returns the draft as it is there; after an error it is where it was. */
   moveDraft: (id: Id, rev: number, to: AccountNo) => invoke<DraftDto>('move_draft', { id, rev, to }),
   getDraft: (id: Id) => invoke<DraftDto | null>('get_draft', { id }),
-  listDrafts: () => invoke<DraftSummary[]>('list_drafts', { account: shown }),
+  listDrafts: (account: AccountNo = shown) => invoke<DraftSummary[]>('list_drafts', { account }),
   /** Every open draft is saved, as `save-now` asked: the app may quit. */
   quitReady: () => invoke<void>('quit_ready'),
   /** The compose panel closed: the draft goes to Gmail now. */

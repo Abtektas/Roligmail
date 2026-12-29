@@ -48,6 +48,8 @@ export const strings = {
     another: 'Another account',
     anotherNote: `Its mail is downloaded to ${here}, beside the mail that is here`,
     show: (email: string) => `Show ${email}`,
+    all: 'All accounts',
+    of: (email: string, text: string) => `${email}: ${text}`,
     added: (email: string) => `Signed in as ${email}.`,
     notOpen: 'Not signed in',
     remove: 'Remove',
@@ -76,6 +78,7 @@ export const strings = {
   keychainFailed: (reason: string) =>
     `Roligmail can't read your sign-in from ${linux ? 'the keyring of this computer' : 'the macOS Keychain'} and will keep trying: ${reason}`,
   searchPlaceholder: 'Search mail',
+  searchAll: 'Search all accounts',
   loadingBody: 'Downloading this message…',
   bodyFailed: 'Could not download this message.',
   retry: 'Retry',
@@ -393,6 +396,8 @@ export const strings = {
   noResultsAnywhere: 'No matches.',
   searchLeavesOut: 'Spam and Trash are left out. Add in:anywhere to search them too.',
   serverFailed: `The search on the mail server failed. Showing results from ${here}.`,
+  serverFailedFor: (names: string) =>
+    `The search on the mail server failed for ${names}. Showing results from ${here} for it.`,
   plainText: 'Plain text',
   formatted: 'Formatted',
   showImages: 'Show images',

@@ -173,7 +173,7 @@ fn reading_commands_answer_from_the_account_they_name() {
     for n in [1, 2] {
         let name = format!("Subject of {n}");
         let list = |unread| {
-            c::list_threads(w.state(), no(n), ViewName::Primary, None, 10, unread).unwrap()
+            c::list_threads(w.state(), Some(no(n)), ViewName::Primary, None, 10, unread).unwrap()
         };
         for rows in [list(None), list(Some(vec![mail(n, BOTH)]))] {
             assert_eq!(rows.len(), n as usize);
@@ -186,7 +186,7 @@ fn reading_commands_answer_from_the_account_they_name() {
             (mail(n, BOTH), name.clone())
         );
         assert_eq!(thread.messages[0].msgid, mail(n, BOTH));
-        let hits = c::search_local(w.state(), no(n), "body".into(), 10).unwrap();
+        let hits = c::search_local(w.state(), Some(no(n)), "body".into(), 10).unwrap();
         assert_eq!(hits.len(), n as usize);
         assert!(
             hits.iter()
@@ -286,9 +286,9 @@ fn ids_of_two_accounts_in_one_command_are_refused() {
         assert_eq!(w.svc(n).unread_of(PRIMARY, &[BOTH]).unwrap(), [0u64; 0]);
     }
     let keep = Some(vec![mail(1, BOTH)]);
-    assert!(c::list_threads(w.state(), no(2), ViewName::All, None, 10, keep).is_err());
+    assert!(c::list_threads(w.state(), Some(no(2)), ViewName::All, None, 10, keep).is_err());
     let cursor = serde_json::from_value(json!({ "lastDate": 9, "thrid": "1-7" })).unwrap();
-    assert!(c::list_threads(w.state(), no(2), ViewName::All, cursor, 10, None).is_err());
+    assert!(c::list_threads(w.state(), Some(no(2)), ViewName::All, cursor, 10, None).is_err());
 }
 
 #[test]
@@ -751,4 +751,133 @@ async fn an_account_that_is_not_open_is_listed_and_can_be_removed() {
     state.remove(no(3), keys.clone()).await.unwrap();
     assert_eq!(open(), [true, true]);
     assert!(state.remove(no(3), keys).await.is_err());
+}
+
+/// Every page of all accounts, `size` rows at a time.
+fn pages(w: &Window, size: u32, unread: Option<Vec<MailId>>) -> Vec<dto::Thread> {
+    let mut all: Vec<dto::Thread> = Vec::new();
+    loop {
+        let cursor = all.last().map(|t| {
+            let last = json!({ "lastDate": t.last_date, "thrid": t.thrid });
+            serde_json::from_value(last).unwrap()
+        });
+        let view = ViewName::Primary;
+        let page = c::list_threads(w.state(), None, view, cursor, size, unread.clone()).unwrap();
+        let done = page.len() < size as usize;
+        all.extend(page);
+        if done {
+            return all;
+        }
+    }
+}
+
+fn add_mail(w: &Window, n: u32, id: u64, date: i64) {
+    let svc = w.svc(n);
+    let mut store = Store::open(&svc.db_path()).unwrap();
+    let all = store.ensure_special_folder(svc.account(), "\\All").unwrap();
+    let mail = MessageMeta {
+        internal_date: date,
+        ..meta(id, n)
+    };
+    store.upsert_messages(svc.account(), all, &[mail]).unwrap();
+}
+
+#[test]
+fn paging_through_all_accounts_shows_every_conversation_once_and_in_order() {
+    let w = Window::new();
+    w.state().install(Arc::new(service(w._dir.path(), 3)));
+    // Equal dates, inside an account and between accounts, and equal ids. The
+    // last two ids are negative numbers in the database.
+    for n in [1, 2, 3] {
+        for (id, date) in [(20, 50), (21, 50), (22, 50), (23, 40 + i64::from(n))] {
+            add_mail(&w, n, id, date);
+        }
+        add_mail(&w, n, u64::MAX, 50);
+        add_mail(&w, n, 1 << 63, 50);
+    }
+    let whole = pages(&w, 1000, None);
+    assert_eq!(whole.len(), 3 * 7 + 1);
+    let dates: Vec<_> = whole.iter().map(|t| t.last_date).collect();
+    assert!(dates.is_sorted_by(|a, b| a >= b), "{dates:?}");
+    assert!(whole.iter().all(|t| t.account == t.thrid.account));
+    let ids = |rows: Vec<dto::Thread>| -> Vec<_> { rows.into_iter().map(|t| t.thrid).collect() };
+    let whole = ids(whole);
+    let mut once = whole.clone();
+    once.sort_by_key(|i| (i.account, i.id));
+    once.dedup();
+    assert_eq!(once.len(), whole.len());
+    for size in 1..=8 {
+        assert_eq!(ids(pages(&w, size, None)), whole, "{size} at a time");
+    }
+}
+
+#[test]
+fn the_unread_filter_keeps_a_conversation_only_in_its_account() {
+    let w = Window::new();
+    for n in [1, 2] {
+        c::mark_read(w.state(), mail(n, BOTH)).unwrap();
+    }
+    let ids = |keep| -> Vec<_> {
+        let rows = pages(&w, 1, Some(keep));
+        rows.into_iter().map(|t| t.thrid).collect()
+    };
+    assert_eq!(ids(vec![]), [mail(2, ONLY_SECOND)]);
+    assert_eq!(
+        ids(vec![mail(1, BOTH)]),
+        [mail(2, ONLY_SECOND), mail(1, BOTH)]
+    );
+}
+
+#[test]
+fn a_row_of_the_common_list_acts_in_its_own_account() {
+    for n in [1, 2] {
+        let w = Window::new();
+        let rows = pages(&w, 10, None);
+        let subject = format!("Subject of {n}");
+        let mut own = rows.iter().filter(|t| t.subject == subject);
+        let row = own.find(|t| t.thrid.id == BOTH).unwrap();
+        c::act(w.state(), row.thrid, ScopeName::Mail, ActionName::Trash).unwrap();
+        assert_eq!(w.svc(n).unread_of(PRIMARY, &[BOTH]).unwrap(), [0u64; 0]);
+        assert_eq!(w.svc(other(n)).unread_of(PRIMARY, &[BOTH]).unwrap(), [BOTH]);
+        assert_eq!(w.svc(other(n)).unfinished().unwrap(), []);
+    }
+}
+
+#[test]
+fn a_search_in_all_accounts_names_the_account_of_each_hit() {
+    let w = Window::new();
+    let search = |q: &str, limit| -> Vec<_> {
+        let hits = c::search_local(w.state(), None, q.into(), limit).unwrap();
+        assert!(hits.iter().all(|h| h.account == h.thrid.account));
+        hits.into_iter().map(|h| h.thrid).collect()
+    };
+    let hits = search("body", 10);
+    assert_eq!(hits.len(), 3);
+    // Each account has its turn; the third hit is the other one of account 2.
+    assert_eq!(hits[0], mail(1, BOTH));
+    assert_eq!([hits[1].account, hits[2].account], [no(2); 2]);
+    assert_eq!(search("body", 2), hits[..2]);
+    // Nothing to rank by: newest first.
+    let by_date = [mail(2, ONLY_SECOND), mail(1, BOTH), mail(2, BOTH)];
+    assert_eq!(search("has:attachment", 10), by_date);
+}
+
+#[test]
+fn an_account_that_cannot_be_read_does_not_hide_the_others() {
+    let w = Window::new();
+    let break_it = |n| {
+        let db = rusqlite::Connection::open(w.svc(n).db_path()).unwrap();
+        db.execute_batch(
+            "ALTER TABLE threads RENAME TO gone; ALTER TABLE messages RENAME TO gone2",
+        )
+        .unwrap();
+    };
+    break_it(1);
+    let rows = pages(&w, 10, None);
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|t| t.account == no(2)));
+    let hits = c::search_local(w.state(), None, "body".into(), 10).unwrap();
+    assert_eq!(hits.len(), 2);
+    break_it(2);
+    assert!(c::list_threads(w.state(), None, ViewName::Primary, None, 10, None).is_err());
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { api, onEvent, shownAccount, type AccountNo, type Diagnostics, type OfAccount, type SyncEvent, type SyncProblem } from './api';
   import { openAccounts, signingIn } from './accounts';
   import { formatFullDate } from './format';
@@ -8,8 +8,9 @@
 
   const text = strings.diag;
 
-  /** Starts with the one whose mail the window shows. */
-  let account = $state<AccountNo>(shownAccount());
+  let { first = shownAccount() }: { /** The account it starts with. */ first?: AccountNo } = $props();
+
+  let account = $state<AccountNo>(untrack(() => first));
   let data = $state<Diagnostics | null>(null);
   let loadError = $state<string | null>(null);
   /** Why the last button did nothing; stays when a load succeeds. */

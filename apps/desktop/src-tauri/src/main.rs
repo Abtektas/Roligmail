@@ -9,6 +9,7 @@ mod custom;
 mod dto;
 mod events;
 mod logging;
+mod merge;
 mod notify;
 mod platform;
 mod preferences;

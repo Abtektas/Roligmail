@@ -16,6 +16,7 @@ import { strings } from './lib/strings';
 const look: Appearance = { theme: 'system', density: 'comfortable', textSize: 'normal', mailWidth: 'comfortable' };
 const now = Math.floor(Date.now() / 1000);
 const mail = (i: number): Thread => ({
+  account: 1,
   thrid: String(i),
   subject: `Subject ${i}`,
   snippet: '',
@@ -358,7 +359,7 @@ test('clicking_the_open_mail_marks_it_read_again', async () => {
 test('a_covered_page_or_hit_comes_back_after_the_search_shortcut', async () => {
   setWidth(800);
   vi.spyOn(api, 'searchLocal').mockResolvedValue([
-    { thrid: '4', msgid: 'm4', from: mail(4).participants[0], date: now, subject: [{ text: 'Found', hit: true }], snippet: [], hasAttachments: false },
+    { account: 1, thrid: '4', msgid: 'm4', from: mail(4).participants[0], date: now, subject: [{ text: 'Found', hit: true }], snippet: [], hasAttachments: false },
   ]);
   vi.spyOn(api, 'searchServer').mockResolvedValue([]);
   render(App);

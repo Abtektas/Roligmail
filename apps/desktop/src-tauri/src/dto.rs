@@ -17,6 +17,7 @@ use roligmail_core::store::{
     Unfinished, View,
 };
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 
 /// A message or a thread.
 pub type MailId = InAccount<u64>;
@@ -350,11 +351,33 @@ impl Cursor {
             thrid: bare(account, vec![self.thrid])?[0],
         })
     }
+
+    /// Where `account` goes on in a list of several accounts, which is sorted
+    /// by date and then by account: see [`crate::merge::by_date`].
+    pub fn within(&self, account: AccountNo) -> ThreadCursor {
+        // Stands before or after every row with the date of the cursor. The
+        // database compares the ids as signed numbers.
+        let thrid = match account.cmp(&self.thrid.account) {
+            Ordering::Less => i64::MIN as u64,
+            Ordering::Equal => self.thrid.id,
+            Ordering::Greater => {
+                return ThreadCursor {
+                    last_date: self.last_date.saturating_add(1),
+                    thrid: i64::MIN as u64,
+                };
+            }
+        };
+        ThreadCursor {
+            last_date: self.last_date,
+            thrid,
+        }
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Thread {
+    pub account: AccountNo,
     pub thrid: MailId,
     pub last_date: i64,
     pub subject: String,
@@ -369,6 +392,7 @@ pub struct Thread {
 impl Thread {
     pub fn new(account: AccountNo, t: ThreadSummary) -> Self {
         Thread {
+            account,
             thrid: InAccount::new(account, t.thrid),
             last_date: t.last_date,
             subject: t.subject,
@@ -504,6 +528,7 @@ pub struct Attachment {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hit {
+    pub account: AccountNo,
     pub thrid: MailId,
     pub msgid: MailId,
     pub from: Sender,
@@ -516,6 +541,7 @@ pub struct Hit {
 impl Hit {
     pub fn new(account: AccountNo, h: SearchHit) -> Self {
         Hit {
+            account,
             thrid: InAccount::new(account, h.thrid),
             msgid: InAccount::new(account, h.gm_msgid),
             from: h.from,
@@ -660,6 +686,7 @@ impl TryFrom<DraftDto> for Draft {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftSummaryDto {
+    pub account: AccountNo,
     pub id: Option<RowId>,
     pub kind: DraftKind,
     pub to: Vec<String>,
@@ -679,6 +706,7 @@ pub struct DraftSummaryDto {
 impl DraftSummaryDto {
     pub fn new(account: AccountNo, d: Draft, sync: DraftSync) -> Self {
         DraftSummaryDto {
+            account,
             id: d.id.map(|i| InAccount::new(account, i.0)),
             kind: d.kind,
             preview: d.preview(120),
