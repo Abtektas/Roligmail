@@ -112,6 +112,7 @@ reading-width = 820
 
 A colour is always `#` and six hex digits. Names, web addresses and CSS are not
 accepted. Leave out what you do not want to change.
+The two `acc` values above are the blue that Roligmail had up to version 0.2.0.
 
 | Colours | Used for |
 |---|---|
@@ -119,6 +120,7 @@ accepted. Leave out what you do not want to change.
 | `ink`, `ink2`, `mute` | Text, from strongest to faintest |
 | `line`, `hover`, `sel` | Lines, the row under the pointer, the selected row |
 | `acc`, `onacc`, `accbg`, `accink` | Accent, text on it, its pale background and the text on that |
+| `acc2` | Second accent: unread dots, the icon of the open folder, the edge of a summary |
 | `hit`, `hitink` | Search hits and the text in them |
 | `warn`, `warnbg` | Warnings and their background |
 | `star` | The star of a mail |

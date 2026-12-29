@@ -450,7 +450,7 @@
     display: none;
   }
   /* With room for it, each action says its name. */
-  @container (min-width: 620px) {
+  @container (min-width: 590px) {
     .label {
       display: inline;
     }

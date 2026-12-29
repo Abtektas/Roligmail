@@ -122,7 +122,6 @@
     gap: 2px;
     padding: 52px 12px 12px; /* room for the window buttons */
     background: var(--side);
-    border-right: 1px solid var(--line);
     overflow: hidden auto;
   }
   /* The window has a title bar of its own. */
@@ -192,7 +191,7 @@
     gap: 11px;
     height: 36px;
     padding: 0 12px;
-    color: var(--ink);
+    color: var(--ink2);
   }
   .item:hover {
     background: var(--field);
@@ -200,7 +199,11 @@
   .item[aria-current='page'],
   .item[aria-pressed='true'] {
     background: var(--sel);
+    color: var(--ink);
     font-weight: 600;
+  }
+  .item[aria-current='page'] .icon {
+    color: var(--acc2);
   }
   .label {
     flex: 1;
@@ -235,7 +238,7 @@
     height: 7px;
     margin: 0 5px;
     border-radius: 50%;
-    background: var(--acc);
+    background: var(--acc2);
   }
   .health.off .dot {
     background: var(--mute);

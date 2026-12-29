@@ -304,6 +304,7 @@
               }}
               oncontextmenu={(e) => oncontextmenu(e, t)}
             >
+              {#if t.unread}<span class="dot" role="img" aria-label={strings.unread}></span>{/if}
               {#if !compact}<Avatar sender={t.participants[0]} />{/if}
               <span class="text">
                 <span class="line">
@@ -319,7 +320,6 @@
                   <span class="s">{t.subject || strings.noSubject}</span>
                   {#if names}<AccountTag name={names[t.account]} />{/if}
                   {#if t.starred}<span class="starred" role="img" aria-label={strings.starred}><Icon name="star" /></span>{/if}
-                  {#if t.unread}<span class="dot" role="img" aria-label={strings.unread}></span>{/if}
                 </span>
                 {#if !compact}<span class="snip">{t.snippet ?? ''}</span>{/if}
               </span>
@@ -434,7 +434,7 @@
     top: 0;
     left: 0;
     margin: 0;
-    padding: 12px 20px 0;
+    padding: 12px 20px 0 28px;
     font-size: 12px;
     font-weight: 600;
     color: var(--mute);
@@ -446,22 +446,48 @@
     width: calc(100% - 16px);
   }
   .open {
+    position: relative;
     width: 100%;
-    height: 100%;
+    height: calc(100% - 4px);
+    margin: 2px 0;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 12px;
+    padding: 0 12px 0 20px;
     border: 0;
     border-radius: 10px;
     background: transparent;
     text-align: left;
+  }
+  /* Unread mail stands out from the list; read mail lies in it. */
+  .u .open {
+    background: var(--bg);
+    box-shadow: 0 0 0 1px var(--line);
   }
   .row:hover .open {
     background: var(--hover);
   }
   .row.sel .open {
     background: var(--sel);
+    box-shadow: none;
+  }
+  /* A soft line, so that one read mail ends where the next begins. */
+  .row::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 20px;
+    height: 1px;
+    background: var(--line);
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .row.sel::after,
+  .row.u::after,
+  .row:has(+ .sel)::after,
+  .row:has(+ .u)::after {
+    display: none;
   }
   .text {
     flex: 1;
@@ -505,10 +531,14 @@
   .sel .d {
     color: var(--ink2);
   }
+  .f {
+    color: var(--ink);
+    font-weight: 500;
+  }
   .u .f,
   .u .s {
     color: var(--ink);
-    font-weight: 650;
+    font-weight: 700;
   }
   .line .starred {
     flex: none;
@@ -518,12 +548,16 @@
     width: 14px;
     height: 14px;
   }
+  /* Before the sender, where the eye runs down the list. */
   .dot {
-    flex: none;
+    position: absolute;
+    top: 50%;
+    left: 6px;
+    margin-top: -4px;
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--acc);
+    background: var(--acc2);
   }
   .clip {
     flex: none;

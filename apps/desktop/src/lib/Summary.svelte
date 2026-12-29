@@ -94,7 +94,7 @@
   .summary {
     margin-bottom: 20px;
     padding: 12px 16px;
-    border-left: 3px solid var(--acc);
+    border-left: 3px solid var(--acc2);
     border-radius: 4px 10px 10px 4px;
     background: var(--card);
   }

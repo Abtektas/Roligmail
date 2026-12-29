@@ -1,27 +1,30 @@
-/* Design tokens (docs/ui-translate-plan.md, phase 1). System font, one blue
-   accent, no purple, no gradients. The theme is the window's own: Rust sets
-   it (settings.json), so mail frames follow it too. */
+/* Design tokens (docs/ui-translate-plan.md, phase 1). System font, no
+   gradients. Blue acts, lilac selects, violet (acc2) marks what is new, cyan
+   (accbg) what the app made. The hues follow Tokyo Night. List and mail
+   are panels on the darker ground of the sidebar. The theme is the
+   window's own: Rust sets it (settings.json), so mail frames follow it too. */
 :root {
   --bg: #ffffff;
-  --side: #eceff3;
-  --list: #f8f9fb;
-  --ink: #17202b;
-  --ink2: #435060;
-  --mute: #56626f;
-  --line: #dfe4ea;
-  --hover: #e6eaef;
-  --sel: #d9e6fb;
-  --acc: #0b5fcc;
+  --side: #d3d4e4;
+  --list: #f1f1f7;
+  --ink: #161a35;
+  --ink2: #323859;
+  --mute: #474d70;
+  --line: #bfc1d6;
+  --hover: #e2e2ee;
+  --sel: #d2c4f9;
+  --acc: #2a55c4;
   --onacc: #ffffff;
-  --accbg: #d9e6fb;
-  --accink: #0a4fb0;
+  --acc2: #7a35d1;
+  --accbg: #cfe8f7;
+  --accink: #0a5272;
   --hit: #ffe9a3;
-  --hitink: #17202b;
-  --card: #f3f5f8;
-  --field: #e1e6ec;
-  --warn: #b3261e;
+  --hitink: #161a35;
+  --card: #f2f1f9;
+  --field: #dfe0ec;
+  --warn: #a31c15;
   --warnbg: #fdecea;
-  --star: #bd6f00;
+  --star: #9a5200;
   /* Widest the mail list and a mail get. */
   --list-width: 380px;
   --reading-width: 760px;
@@ -30,23 +33,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1e242b;
-    --side: #12161b;
-    --list: #181d23;
-    --ink: #edf1f5;
-    --ink2: #c2cad3;
-    --mute: #9ca8b4;
-    --line: #2b323a;
-    --hover: #28303a;
-    --sel: #243a5c;
-    --acc: #5aa2ff;
-    --onacc: #0b1420;
-    --accbg: #243a5c;
-    --accink: #b5d2ff;
+    --bg: #272a3b;
+    --side: #0c0d13;
+    --list: #191a25;
+    --ink: #eef0ff;
+    --ink2: #cfd6f7;
+    --mute: #b0b8dc;
+    --line: #41455f;
+    --hover: #2c2f43;
+    --sel: #4d3d80;
+    --acc: #7aa2f7;
+    --onacc: #11121b;
+    --acc2: #c9adff;
+    --accbg: #174a63;
+    --accink: #9adcff;
     --hit: #6b5412;
     --hitink: #fff4cc;
-    --card: #262d35;
-    --field: #2a313a;
+    --card: #31354a;
+    --field: #303449;
     --warn: #ff8a80;
     --warnbg: #3a2020;
     --star: #f5c451;
