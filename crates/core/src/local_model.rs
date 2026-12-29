@@ -1,5 +1,6 @@
 //! Translations and summaries by a model that a server on this computer runs:
-//! Ollama, which the user installs. No text leaves the computer.
+//! Ollama, which the user installs or lets Roligmail install
+//! ([`crate::ollama`]). No text leaves the computer.
 //!
 //! - The address is a loopback one, and nothing else can be asked: no proxy,
 //!   no redirect, no name lookup.
@@ -10,11 +11,13 @@
 //! Every call that asks the server blocks: not for the main thread, nor for a
 //! task of an async runtime.
 
+use crate::ollama::{InstallError, Offered};
 use crate::translate::{Cancel, Outcome, Stopped};
 use crate::{CoreError, Result, language, summary};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
@@ -40,6 +43,10 @@ const SUMMARY_TOKENS: usize = 500;
 const REQUEST_TEXTS: usize = 16;
 /// The entry of a model in the cloud is a file of some hundred bytes.
 const MIN_MODEL_BYTES: u64 = 1_000_000;
+/// Ollama reports its download often; without a word for so long it hangs.
+const SILENT: Duration = Duration::from_secs(120);
+/// A line of that report.
+const MAX_LINE: usize = 64 << 10;
 
 /// The server, by an address of this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +63,8 @@ pub struct Installed {
 /// A model of a [`Server`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalModel {
-    server: Server,
+    /// `None`: it does not run now.
+    server: Option<Server>,
     name: String,
 }
 
@@ -105,6 +113,17 @@ impl Tag {
     }
 }
 
+/// A line of the answer to [`Server::pull`]. Each file of a model has a digest.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Pulled {
+    digest: String,
+    total: u64,
+    completed: u64,
+    status: String,
+    error: String,
+}
+
 #[derive(Deserialize)]
 struct Answer {
     message: Message,
@@ -151,13 +170,77 @@ impl Server {
         Some(models)
     }
 
+    /// Has the server get `model` from Ollama's library. `progress` gets the
+    /// bytes that are there. After an error or a cancel the next call goes on
+    /// where this one stopped.
+    pub fn pull(
+        self,
+        model: Offered,
+        cancel: &Cancel,
+        progress: impl Fn(u64),
+    ) -> std::result::Result<(), InstallError> {
+        match block_on(until(cancel, self.pulled(model, progress))) {
+            Some(Some(done)) => done,
+            Some(None) => Err(InstallError::Cancelled),
+            None => Err(InstallError::Model),
+        }
+    }
+
+    async fn pulled(
+        self,
+        model: Offered,
+        progress: impl Fn(u64),
+    ) -> std::result::Result<(), InstallError> {
+        let failed = |_| InstallError::Model;
+        let http = Self::local().read_timeout(SILENT).build().map_err(failed)?;
+        let mut answer = http
+            .post(format!("http://{}/api/pull", self.0))
+            .json(&json!({ "model": model.name, "stream": true }))
+            .send()
+            .await
+            .map_err(failed)?;
+        if !answer.status().is_success() {
+            return Err(InstallError::Model);
+        }
+        let mut files = BTreeMap::new();
+        let mut text = Vec::new();
+        let mut whole = false;
+        while let Some(chunk) = answer.chunk().await.map_err(failed)? {
+            text.extend(chunk);
+            while let Some(end) = text.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = text.drain(..=end).collect();
+                let line: Pulled = serde_json::from_slice(&line).unwrap_or_default();
+                if !line.error.is_empty() {
+                    // It can name the user's proxy, so it stays out of the log.
+                    return Err(InstallError::Model);
+                }
+                whole = line.status == "success";
+                if !line.digest.is_empty() {
+                    files.insert(line.digest, line.completed.min(line.total));
+                    progress(files.values().sum());
+                }
+            }
+            if text.len() > MAX_LINE {
+                return Err(InstallError::Model);
+            }
+        }
+        let here = LocalModel::new(self, model.name).is_here().await;
+        match here {
+            Ok(true) if whole => Ok(()),
+            _ => Err(InstallError::Model),
+        }
+    }
+
     fn http() -> std::result::Result<reqwest::Client, Failed> {
-        Ok(reqwest::Client::builder()
+        Ok(Self::local().build()?)
+    }
+
+    fn local() -> reqwest::ClientBuilder {
+        reqwest::Client::builder()
             // A proxy of the system would get the mail.
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(QUICK)
-            .build()?)
     }
 
     async fn tags(self) -> std::result::Result<Vec<Tag>, Failed> {
@@ -177,9 +260,9 @@ impl Server {
 static LAST: Mutex<Option<(LocalModel, bool)>> = Mutex::new(None);
 
 impl LocalModel {
-    pub fn new(server: Server, name: impl Into<String>) -> LocalModel {
+    pub fn new(server: impl Into<Option<Server>>, name: impl Into<String>) -> LocalModel {
         LocalModel {
-            server,
+            server: server.into(),
             name: name.into(),
         }
     }
@@ -201,7 +284,7 @@ impl LocalModel {
     }
 
     async fn is_here(&self) -> std::result::Result<bool, Failed> {
-        let tags = self.server.tags().await?;
+        let tags = self.server.ok_or(Failed)?.tags().await?;
         Ok(tags.iter().any(|t| t.name == self.name && t.is_local()))
     }
 
@@ -355,6 +438,7 @@ impl LocalModel {
         most: usize,
     ) -> std::result::Result<Map<String, Value>, Failed> {
         // Each time: the name could stand for a model in the cloud by now.
+        let server = self.server.ok_or(Failed)?;
         if !self.is_here().await? {
             return Err(Failed);
         }
@@ -376,7 +460,7 @@ impl LocalModel {
             "truncate": false,
         });
         let answer = Server::http()?
-            .post(format!("http://{}/api/chat", self.server.0))
+            .post(format!("http://{}/api/chat", server.0))
             .timeout(SLOW)
             .json(&body)
             .send()
@@ -467,7 +551,7 @@ fn pieces(text: &str) -> Vec<&str> {
 
 /// `None` when `cancel` came first; the server then stops too, because the
 /// connection ends.
-async fn until<T>(cancel: &Cancel, work: impl Future<Output = T>) -> Option<T> {
+pub(crate) async fn until<T>(cancel: &Cancel, work: impl Future<Output = T>) -> Option<T> {
     let cancelled = async {
         while !cancel.is_cancelled() {
             tokio::time::sleep(LOOK).await;
@@ -492,7 +576,7 @@ fn outcome<T>(
 }
 
 /// `None` when there can be no runtime.
-fn block_on<T>(work: impl Future<Output = T>) -> Option<T> {
+pub(crate) fn block_on<T>(work: impl Future<Output = T>) -> Option<T> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

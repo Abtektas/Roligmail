@@ -7,7 +7,9 @@ mod autostart;
 mod commands;
 mod custom;
 mod dto;
+mod engine;
 mod events;
+mod install_model;
 mod logging;
 mod notify;
 mod platform;
@@ -79,6 +81,8 @@ fn main() {
         .manage(summary::Summaries::default())
         .manage(translation::Translations::default())
         .manage(update::Updates::default())
+        .manage(engine::Engine::default())
+        .manage(install_model::Installer::default())
         .manage(custom::UserCommands::new(
             // Without a home directory there are no files to read.
             default_data_dir().unwrap_or_else(|_| "/var/empty".into()),
@@ -152,6 +156,7 @@ fn main() {
                 }
                 Err(e) => tracing::warn!(class = e.class(), "no mailbox opened"),
             }
+            install_model::start(app.handle());
             tray::refresh(app.handle());
             Ok(())
         })
@@ -227,6 +232,12 @@ fn main() {
             preferences::summary_model,
             preferences::local_models,
             preferences::open_model_settings,
+            install_model::model_offer,
+            install_model::decline_model,
+            install_model::install_model,
+            install_model::cancel_model,
+            install_model::remove_model,
+            install_model::try_model,
             preferences::allowed_senders,
             preferences::forget_sender,
             preferences::storage,
@@ -248,6 +259,7 @@ fn main() {
         RunEvent::Reopen { .. } => tray::show_window(app),
         RunEvent::Exit => {
             window_state::quit(app);
+            install_model::stop(app);
             update::finish(app);
         }
         _ => {}

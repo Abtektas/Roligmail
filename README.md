@@ -71,7 +71,7 @@ Planned features and jobs to pick up are in the roadmap, under
 | MCP server while the app is syncing | About 850 calls on a real mailbox during a full sync of 37 seconds, on 2026-12-25: no errors |
 | Summaries | 45 real mails: 40 had the right sender and main point, 5 had a wrong fact |
 | Linux | The built app on Ubuntu 24.04 (X11) with made-up mail, on 2026-12-25: reading a hostile mail without a request to its server, saving a draft on quit, a notification and a click on it, open at login, dark theme; the sign-in store with GNOME Keyring |
-| Translations and summaries on Linux | With Ollama and made-up mail only, on 2026-12-29: four models with 9 mails in English, Norwegian and Turkish, see [F6](docs/f6-local-llm.md#models-tried-on-linux); the built app on Ubuntu 24.04 with a made-up server and with `gemma4:e2b` |
+| Translations and summaries on Linux | With Ollama and made-up mail only, on 2026-12-29: four models with 9 mails in English, Norwegian and Turkish, see [F6](docs/f6-local-llm.md#models-tried-on-linux); the built app on Ubuntu 24.04 with a made-up server and with `gemma4:e2b`: installing Ollama and the model, the test, a restart, a crash, cancelling and deleting |
 | S/MIME | Automated tests on Linux with a card made of software (SoftHSM), against OpenSSL in both directions: encryption with AES (CBC, GCM) and 3DES, RSA keys, signatures that are good, changed or of someone else. The built app on Ubuntu 24.04 opened an encrypted mail with that card and its PIN on 2026-12-25 |
 
 ### Not tested
@@ -84,7 +84,8 @@ Planned features and jobs to pick up are in the roadmap, under
   tray in GNOME or KDE, KWallet, waking from sleep, an ARM computer, and other
   distributions than Ubuntu 24.04.
 - Translations and summaries on Linux with mails of other people, with a graphics
-  card, and on a computer with little memory.
+  card, and on a computer with little memory. Installing the model on an ARM
+  computer, with an NVIDIA card, and into an Ollama that the user installed.
 - Several accounts: no second real account was tried yet, nor the Keychain with
   two. Adding, switching and removing an account, choosing the sender of a new
   mail, the account in a notification, the settings of each account, and the
@@ -123,8 +124,10 @@ Planned features and jobs to pick up are in the roadmap, under
   a draft that was started in Gmail with such an address keeps it.
 - The window in other languages than English.
 - Windows, and Linux packages other than the `.deb`.
-- A model inside Roligmail: on Linux the user installs Ollama for translations and
-  summaries. See [F6](docs/f6-local-llm.md#option-b-a-model-inside-roligmail).
+- A model without Ollama: Roligmail installs both on Linux, 6 GB in all. See
+  [F6](docs/f6-local-llm.md#option-b-a-model-inside-roligmail).
+- New versions of the Ollama that Roligmail installed come only with a new version of
+  Roligmail, and after a click in Settings.
 - A one-week trial without Gmail in the browser, the exit criterion of F4 in the
   [roadmap](docs/roadmap.md).
 - An independent security review. The results of one automated scan were checked
@@ -276,11 +279,14 @@ itself; another PKCS#11 library is chosen in Settings, Encryption.
 
 #### Translation and summaries
 
-Both need [Ollama](https://ollama.com), which runs a language model on this
-computer. Without it, they are off and everything else works.
+Both are optional and need a language model on this computer. Roligmail asks once
+whether to install one and says what comes: the recommended Gemma 4 E2B (4.6 GB) and,
+where there is none, [Ollama](https://ollama.com), which runs it (1.4 GB). They go into
+a folder of Roligmail, without an administrator. After that Roligmail shows a test with
+a made-up mail.
 
-1. Install Ollama and get a model: `ollama pull gemma4:e2b`.
-2. In Roligmail, choose the model in Settings → Translation or Summaries.
+- After a no, the same is in Settings → Translation or Summaries: install, try, delete.
+- With an Ollama of your own, choose any of its models there.
 
 Roligmail asks only an address of this computer, and never a model that Ollama runs
 in its cloud. Which models were tried, and how fast they are without a graphics card:

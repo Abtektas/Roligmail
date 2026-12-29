@@ -1,6 +1,7 @@
 //! `settings.json` in the data directory: what the user chose in Settings and
 //! in the tray menu.
 
+use crate::engine;
 use roligmail_core::ai::Provider;
 use roligmail_core::local_model::{DEFAULT_ADDRESS, LocalModel, Server};
 use roligmail_core::lock::private_dir;
@@ -33,6 +34,8 @@ pub struct Settings {
     /// Translates and summarises where macOS does not.
     #[serde(deserialize_with = "known")]
     pub local_model: ModelChoice,
+    /// The user answered the question about installing a model.
+    pub model_asked: bool,
     /// Load remote images without asking, never in spam.
     pub always_show_images: bool,
     /// How long a sent mail can be taken back; read it with
@@ -67,13 +70,16 @@ impl Settings {
     }
 }
 
-/// A model of Ollama on this computer.
+/// A model of an Ollama on this computer.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ModelChoice {
     pub address: String,
     /// `None`: no translations and summaries.
     pub name: Option<String>,
+    /// It is of the Ollama that Roligmail installed, and not of the one at
+    /// `address`.
+    pub own: bool,
 }
 
 impl Default for ModelChoice {
@@ -81,15 +87,27 @@ impl Default for ModelChoice {
         ModelChoice {
             address: DEFAULT_ADDRESS.into(),
             name: None,
+            own: false,
         }
     }
 }
 
 impl ModelChoice {
-    /// The file can hold any address; only one of this computer is used.
+    /// Where the model runs now. The file can hold any address; only one of
+    /// this computer is used.
+    pub fn server(&self) -> Option<Server> {
+        if self.own {
+            engine::server()
+        } else {
+            Server::new(&self.address)
+        }
+    }
+
     fn provider(&self) -> Provider {
-        match (Server::new(&self.address), &self.name) {
+        match (self.server(), &self.name) {
             (Some(server), Some(name)) => Provider::Local(LocalModel::new(server, name)),
+            // It starts soon. What it made before shows already.
+            (None, Some(name)) if self.own => Provider::Local(LocalModel::new(None, name)),
             _ => Provider::System,
         }
     }
@@ -212,6 +230,7 @@ impl Default for Settings {
             summaries: true,
             summary: Summary::default(),
             local_model: ModelChoice::default(),
+            model_asked: false,
             always_show_images: false,
             undo_send_secs: UNDO_SEND_SECS,
             card_library: None,
@@ -367,6 +386,18 @@ mod tests {
         assert!(!of(DEFAULT_ADDRESS, None));
         assert!(!of("http://models.example.com:11434", Some("a")));
         assert_eq!(Settings::default().provider(), Provider::System);
+
+        // One of its own keeps what it made while it does not run.
+        let own = ModelChoice {
+            name: Some("a".into()),
+            own: true,
+            ..ModelChoice::default()
+        };
+        let users = ModelChoice {
+            own: false,
+            ..own.clone()
+        };
+        assert_eq!(own.provider().maker(), users.provider().maker());
     }
 
     /// `api.ts` uses the same words.

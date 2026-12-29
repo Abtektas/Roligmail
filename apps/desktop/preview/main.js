@@ -1,6 +1,6 @@
 // Stands in for the Rust side: what the window asks for, with made-up mail.
 // In the address: density=compact, p=<unread promotions>, none (nothing unread), accounts=<how many> (0: signed out),
-// update (a new version is there), drafts (one in each account).
+// update (a new version is there), model (asks about a language model; with `full` there is no space, on Linux only), drafts (one in each account).
 import { mount } from 'svelte';
 import '/src/lib/theme.css';
 import App from '/src/App.svelte';
@@ -170,6 +170,21 @@ Object.assign(api, {
     /\/\/(localhost|127\.0\.0\.1)\b/.test(address)
       ? { kind: 'found', models: [{ name: 'gemma4:e2b', size: 4.6e9 }, { name: 'gemma3:1b', size: 8.2e8 }] }
       : { kind: 'elsewhere' },
+  modelOffer: async () => ({
+    ask: q.has('model'),
+    models: [{ name: 'gemma4:e2b', bytes: 4.6e9, needs: 5.8e9 }, { name: 'gemma4:e4b', bytes: 6.6e9, needs: 7.8e9 }],
+    program: { version: '0.33.3', bytes: 1.43e9 },
+    own: true,
+    folder: '/home/me/.local/share/mailclient/ollama',
+    freeBytes: q.get('model') === 'full' ? 3e9 : 1.2e11,
+    memoryBytes: 1.6e10,
+    outdated: false,
+  }),
+  declineModel: async () => {},
+  installModel: async () => new Promise(() => {}),
+  cancelModel: async () => {},
+  removeModel: async () => {},
+  tryModel: async () => ({ mail: snippet, summary: 'Kari wants an answer about the roof.', translation: 'Styret har spurt tre firmaer om pris.', target: 'nb', summarySecs: 21.4, translationSecs: 39.8 }),
   stopSummary: async () => {},
   translationOffer: async () => null,
   newVersion: async () => (q.has('update') ? { version: '0.2.0', installs: true, page: 'https://x.example' } : null),

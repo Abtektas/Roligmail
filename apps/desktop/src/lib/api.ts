@@ -121,6 +121,41 @@ export interface ModelChoice {
   address: string;
   /** `null`: no translations and summaries. */
   name: string | null;
+  /** It is of the Ollama that Roligmail installed, not of the one at `address`. */
+  own: boolean;
+}
+
+/** What Roligmail can install, for the user to decide. */
+export interface ModelOffer {
+  /** The user has not answered yet. */
+  ask: boolean;
+  /** The recommended one first. `needs`: free space. */
+  models: { name: string; bytes: number; needs: number }[];
+  /** Ollama itself comes too; `null`: it is there. */
+  program: { version: string; bytes: number } | null;
+  /** Into `folder`, and not to an Ollama of the user. */
+  own: boolean;
+  folder: string;
+  freeBytes: number;
+  memoryBytes: number;
+  /** The Ollama that Roligmail installed is an old one. */
+  outdated: boolean;
+}
+
+export interface ModelProgress {
+  step: 'program' | 'start' | 'model';
+  done: number;
+  total: number;
+}
+
+/** A made-up mail and what the model made of it. */
+export interface ModelTrial {
+  mail: string;
+  summary: string;
+  translation: string;
+  target: string;
+  summarySecs: number;
+  translationSecs: number;
 }
 
 /** What Ollama has. `elsewhere`: the address is not one of this computer, so it was not asked. */
@@ -136,6 +171,8 @@ export interface Settings {
   summaries: boolean;
   summary: SummarySettings;
   localModel: ModelChoice;
+  /** The user answered the question about installing a model. */
+  modelAsked: boolean;
   alwaysShowImages: boolean;
   undoSendSecs: number;
   /** The PKCS#11 library the user chose; changed with `chooseCardLibrary`. */
@@ -144,7 +181,7 @@ export interface Settings {
   lookForUpdates: boolean;
 }
 
-export type SettingsChange = Partial<Settings>;
+export type SettingsChange = Partial<Omit<Settings, 'modelAsked'>>;
 
 /** What Settings needs of macOS. */
 export interface Mac {
@@ -474,6 +511,7 @@ export type EventName =
   | 'settings-changed'
   | 'menu-command'
   | 'update-progress'
+  | 'model-progress'
   | 'save-now';
 
 /** The window's offset from UTC in seconds, for quote lines. */
@@ -582,6 +620,17 @@ export const api = {
   stopSummary: (msgid: Id) => invoke<void>('stop_summary', { msgid }),
   summaryModel: () => invoke<SummaryModel>('summary_model'),
   localModels: (address: string) => invoke<Models>('local_models', { address }),
+  /** `null`: nothing for this computer. */
+  modelOffer: () => invoke<ModelOffer | null>('model_offer'),
+  declineModel: () => invoke<void>('decline_model'),
+  /** Installs a model of the offer and chooses it. `false`: cancelled. Rejects with a sentence, like the next ones. */
+  installModel: (name: string) => invoke<boolean>('install_model', { name }),
+  /** Ends `installModel` or `tryModel`. */
+  cancelModel: () => invoke<void>('cancel_model'),
+  /** Deletes the one that Roligmail installed. */
+  removeModel: () => invoke<void>('remove_model'),
+  /** `null`: cancelled. */
+  tryModel: () => invoke<ModelTrial | null>('try_model'),
   openModelSettings: () => invoke<void>('open_model_settings'),
   /** `null`: nothing to offer for this mail. */
   translationOffer: (msgid: Id) => invoke<Offer | null>('translation_offer', { msgid }),

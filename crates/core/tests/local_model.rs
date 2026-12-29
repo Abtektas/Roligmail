@@ -3,6 +3,7 @@
 use roligmail_core::CoreError;
 use roligmail_core::ai::Provider;
 use roligmail_core::local_model::{LocalModel, Server};
+use roligmail_core::ollama::MODELS;
 use roligmail_core::summary::{Model, Request};
 use roligmail_core::translate::{Availability, Cancel, Outcome, Stopped};
 use serde_json::{Value, json};
@@ -254,4 +255,49 @@ async fn closing_the_mail_ends_the_wait() {
     let done = work.await.unwrap().unwrap();
     assert_eq!(done, Outcome::Stopped(Stopped::Cancelled));
     assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn a_model_is_pulled_with_its_progress() {
+    let offered = MODELS[0];
+    let server = ollama(json!([{ "name": offered.name, "size": SIZE }])).await;
+    let pull = |server: &MockServer| {
+        let at = Server::new(&server.uri()).unwrap();
+        blocking(move || {
+            let seen = std::sync::Mutex::new(Vec::new());
+            let done = at.pull(offered, &Cancel::new(), |n| seen.lock().unwrap().push(n));
+            (done, seen.into_inner().unwrap())
+        })
+    };
+    let report = |lines: &str| ResponseTemplate::new(200).set_body_string(lines);
+    let good = r#"{"status":"pulling manifest"}
+{"status":"pulling a","digest":"a","total":100}
+{"status":"pulling a","digest":"a","total":100,"completed":60}
+{"status":"pulling a","digest":"a","total":100,"completed":100}
+{"status":"pulling b","digest":"b","total":10,"completed":10}
+{"status":"success"}
+"#;
+    let failed = "{\"status\":\"pulling manifest\"}\n{\"error\":\"no space\"}\n";
+    for (lines, works) in [(good, true), (failed, false), ("", false)] {
+        let _here = Mock::given(method("POST"))
+            .and(path("/api/pull"))
+            .respond_with(report(lines))
+            .mount_as_scoped(&server)
+            .await;
+        let (done, seen) = pull(&server).await;
+        assert_eq!(done.is_ok(), works, "{lines}");
+        if works {
+            assert_eq!(seen, [0, 60, 100, 110]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_model_whose_server_does_not_run_is_not_ready() {
+    let model = LocalModel::new(None, "a");
+    let ready = blocking(move || {
+        let answer = model.summarize(&a_request(), &Cancel::new());
+        (model.is_ready(), answer.is_err())
+    });
+    assert_eq!(ready.await, (false, true));
 }

@@ -1,6 +1,6 @@
 # F6: local mail summaries (feature note)
 
-Status: requested on 2026-12-22. **On the Mac: written on 2026-12-23** with Apple's own model (option A), see [the first version](#first-version-on-the-mac). **On Linux: written on 2026-12-29** with a server of the user (option D), together with translation: see [Linux: translation and summaries](#linux-translation-and-summaries). On Windows, for which there is no Roligmail yet, a small model inside Roligmail (option B), optional and chosen at installation; which model is decided by measurement. Background and the first model evaluation: [design §13](2026-12-10-gmail-client-design.md).
+Status: requested on 2026-12-22. **On the Mac: written on 2026-12-23** with Apple's own model (option A), see [the first version](#first-version-on-the-mac). **On Linux: written on 2026-12-29** with Ollama (option D), together with translation: see [Linux: translation and summaries](#linux-translation-and-summaries). On Windows, for which there is no Roligmail yet, a small model inside Roligmail (option B), optional and chosen at installation; which model is decided by measurement. Background and the first model evaluation: [design §13](2026-12-10-gmail-client-design.md).
 
 ## Request
 
@@ -87,9 +87,20 @@ D is what Linux uses now. It is not offered on the Mac.
 
 ## Linux: translation and summaries
 
-Written on 2026-12-29 with **option D**: Ollama, which the user installs and which runs a model on the same computer. It is off until the user chooses a model in the settings. Option B, [below](#option-b-a-model-inside-roligmail), needs no other program and can follow behind the same interface.
+Written on 2026-12-29 with **option D**: Ollama, which runs a model on the same computer. Roligmail offers to install it with a model; it is off until the user agrees or chooses a model of their own Ollama. Option B, [below](#option-b-a-model-inside-roligmail), needs no other program and can follow behind the same interface.
 
-**Where:** `core/src/ai.rs` (macOS or a local model), `local_model.rs` (the client), `language.rs` (the language of a mail), `src-tauri/src/settings.rs` (`ModelChoice`), `LocalModel.svelte`.
+**Where:** `core/src/ai.rs` (macOS or a local model), `local_model.rs` (the client), `language.rs` (the language of a mail), `src-tauri/src/settings.rs` (`ModelChoice`), `LocalModel.svelte`. The installation: `core/src/ollama.rs` (the program), `Server::pull` (the model), `src-tauri/src/install_model.rs` (the commands and the test), `engine.rs` (runs the program), `ModelDialog.svelte`.
+
+### Installing the model
+
+- **Optional.** Roligmail asks once, after the first sign-in, and names the model, the program, the size of the download, the place, the free space and the memory. A no is kept; Settings offers it later, with a test and a way to delete it.
+- **Where an Ollama of the user answers,** it gets the model, and nothing else is installed. It keeps the model when Roligmail is removed.
+- **Else Roligmail gets Ollama itself:** the archive of a fixed version from its releases on GitHub. The version and the SHA-256 for each processor are in the code, and nothing is unpacked before the sum is right. To take a newer version, change them together from `sha256sum.txt` of that release; Settings then shows "Update". The installer script of Ollama is not used: it needs an administrator and sets up a service.
+- All of it goes into `ollama` in the data folder. The libraries for NVIDIA (2 GB) are left out without such a card. Deleting the model deletes the folder.
+- The program runs while Roligmail runs, on a free port of 127.0.0.1, with its cloud turned off and without a log. It ends with Roligmail, also after a crash. Ollama has no password, so other programs of this computer can ask it too; they get no mail from it.
+- The files of a model are checked by Ollama against the list of its library, which Roligmail does not check itself.
+- A broken download goes on where it stopped. A cancel deletes what came.
+- Gemma 4 E2B took 5.3 GB of memory while it worked, and Ollama without work 35 MB.
 
 ### Decisions
 

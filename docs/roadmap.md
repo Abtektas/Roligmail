@@ -27,7 +27,7 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 
 | What | Where to read on |
 |---|---|
-| A model inside Roligmail, so that Linux needs no Ollama for translations and summaries | [F6](f6-local-llm.md#option-b-a-model-inside-roligmail) |
+| A model inside Roligmail, so that Linux needs no Ollama (1.4 GB) for translations and summaries | [F6](f6-local-llm.md#option-b-a-model-inside-roligmail) |
 | Measuring the summaries again with new mails; 0.1.0 went out without it | [F6](f6-local-llm.md#first-version-on-the-mac) |
 | Sorting mail into categories and search by meaning, with a local model. Models were measured; nothing is built | [Design §13](2026-12-10-gmail-client-design.md#13-extension-points-built-today-used-later) |
 | Removing Roligmail's own old draft versions from Gmail's Trash. Test T6 has to pass first | [F3b §10](f3b-gmail-drafts.md#10-what-is-left) |

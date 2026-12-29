@@ -15,6 +15,7 @@ pub mod lock;
 pub mod merge;
 pub mod microsoft;
 pub mod mime;
+pub mod ollama;
 pub mod ops;
 pub mod outbox;
 pub mod remote;
