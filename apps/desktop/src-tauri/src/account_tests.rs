@@ -204,8 +204,8 @@ fn reading_commands_answer_from_the_account_they_name() {
     assert_eq!(
         serde_json::to_value(c::accounts(w.state())).unwrap(),
         json!([
-            { "number": 1, "email": "user1@example.com", "open": true, "labels": true },
-            { "number": 2, "email": "user2@example.com", "open": true, "labels": true },
+            { "number": 1, "email": "user1@example.com", "open": true, "labels": true, "sendAs": [] },
+            { "number": 2, "email": "user2@example.com", "open": true, "labels": true, "sendAs": [] },
         ])
     );
 }
@@ -545,6 +545,27 @@ fn files_and_pictures_go_to_the_account_of_the_draft() {
         let kept = |n| file(&w, n, &blob).is_some();
         assert_eq!((kept(1), kept(2)), (false, true));
     }
+}
+
+#[test]
+fn another_sender_address_belongs_to_one_account() {
+    let w = Window::new();
+    let of = |n: usize| c::accounts(w.state())[n - 1].send_as.clone();
+    let add = |n, address: &str| p::add_send_as(w.state(), no(n), address.into());
+    add(2, "Club <info@club.example>").unwrap();
+    assert!(add(2, "nobody").is_err());
+    assert!(add(2, "Me <user2@example.com>").is_err(), "the account");
+    assert_eq!(
+        (of(1), of(2)),
+        (vec![], vec!["Club <info@club.example>".into()])
+    );
+    // The same address again only changes its name.
+    add(2, "The Club <INFO@club.example>").unwrap();
+    assert_eq!(of(2), ["The Club <INFO@club.example>"]);
+    p::remove_send_as(w.state(), no(1), "info@club.example".into()).unwrap();
+    assert_eq!(of(2).len(), 1);
+    p::remove_send_as(w.state(), no(2), "info@club.example".into()).unwrap();
+    assert!(of(2).is_empty());
 }
 
 #[test]

@@ -201,6 +201,24 @@ pub fn forget_sender(
     svc(&state, account)?.forget_sender(&sender).map_err(err)
 }
 
+#[tauri::command]
+pub fn add_send_as(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    address: String,
+) -> CmdResult<()> {
+    svc(&state, account)?.add_send_as(&address).map_err(err)
+}
+
+#[tauri::command]
+pub fn remove_send_as(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    address: String,
+) -> CmdResult<()> {
+    svc(&state, account)?.remove_send_as(&address).map_err(err)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Storage {

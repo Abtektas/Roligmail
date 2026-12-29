@@ -22,6 +22,8 @@ export interface Account {
   open: boolean;
   /** At Gmail: the user can put labels on its mail, and it has promotions apart. */
   labels: boolean;
+  /** Other addresses the user sends from: `Name <a@x.com>` or `a@x.com`. */
+  sendAs?: string[];
 }
 
 /** What removing an account would lose: subjects of drafts and of mails that wait to be sent, and a number of actions. */
@@ -635,6 +637,9 @@ export const api = {
   notificationPermission: () => invoke<Permission>('notification_permission'),
   allowedSenders: (account: AccountNo) => invoke<string[]>('allowed_senders', { account }),
   forgetSender: (account: AccountNo, sender: string) => invoke<void>('forget_sender', { account, sender }),
+  /** Rejects with a sentence. */
+  addSendAs: (account: AccountNo, address: string) => invoke<void>('add_send_as', { account, address }),
+  removeSendAs: (account: AccountNo, address: string) => invoke<void>('remove_send_as', { account, address }),
   storage: (account: AccountNo) => invoke<Storage>('storage', { account }),
   /** Deletes what comes back when it is needed. */
   clearKept: (account: AccountNo, what: Kept) => invoke<void>('clear_kept', { account, what }),

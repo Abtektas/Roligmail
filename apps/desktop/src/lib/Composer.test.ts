@@ -574,10 +574,44 @@ describe('with two accounts', () => {
   beforeEach(() => accounts.set(both));
   afterEach(() => accounts.set([]));
   const field = () => screen.queryByLabelText(strings.from) as HTMLSelectElement | null;
+  const pickSender = async (label: string) => {
+    const option = [...field()!.options].find((o) => o.textContent === label)!;
+    await fireEvent.change(field()!, { target: { value: option.value } });
+  };
   const choose = async (number: number) => {
-    await fireEvent.change(field()!, { target: { value: String(number) } });
+    await pickSender(both[number - 1].email);
     await flush();
   };
+
+  test('another_address_of_the_account_sends_it', async () => {
+    accounts.set([{ ...both[0], sendAs: ['Club <c@x.no>'] }]);
+    const move = vi.spyOn(api, 'moveDraft');
+    const reply = { ...emptyDraft(), id: '7', kind: 'reply' as const, to: ['z@x.no'], from: 'Club <c@x.no>' };
+    const { unmount } = render(Composer, { draft: reply, inline: true, onClose: vi.fn() });
+    await flush();
+    expect(field()!.selectedOptions[0].textContent).toBe('Club <c@x.no>');
+    await pickSender('a@x.no');
+    await flush();
+    expect(field()!.selectedOptions[0].textContent).toBe('a@x.no');
+    unmount();
+    await flush();
+    expect(api.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: '7', from: null }));
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  test('another_address_of_the_other_account_is_saved_after_the_move', async () => {
+    accounts.set([both[0], { ...both[1], sendAs: ['c@x.no'] }]);
+    const moved = { ...emptyDraft(), account: 2, id: '2-1', rev: 1 };
+    vi.spyOn(api, 'moveDraft').mockResolvedValue(moved);
+    vi.mocked(api.saveDraft).mockImplementation(async (x) => ({ ...x, id: x.id ?? '1-1', rev: x.rev + 1 }));
+    const onreload = vi.fn();
+    render(Composer, { draft: { ...emptyDraft(), id: '1-1', rev: 1, subject: 'x' }, onClose: vi.fn(), onreload });
+    await flush();
+    await pickSender('c@x.no');
+    await flush();
+    expect(api.moveDraft).toHaveBeenCalledWith('1-1', 1, 2);
+    expect(onreload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '2-1', rev: 2, from: 'c@x.no' }));
+  });
 
   test('an_empty_mail_changes_its_sender_without_a_draft', async () => {
     const move = vi.spyOn(api, 'moveDraft');
@@ -618,7 +652,7 @@ describe('with two accounts', () => {
     await flush();
     await choose(2);
     expect(screen.getByText('disk full')).toBeTruthy();
-    expect(field()!.value).toBe('1');
+    expect(field()!.selectedOptions[0].textContent).toBe('a@x.no');
     expect(onreload).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: strings.send }));
     await flush();

@@ -242,6 +242,8 @@ fn main() {
             install_model::try_model,
             preferences::allowed_senders,
             preferences::forget_sender,
+            preferences::add_send_as,
+            preferences::remove_send_as,
             preferences::storage,
             preferences::clear_kept,
             preferences::show_data_folder,

@@ -135,6 +135,8 @@ Object.assign(api, {
   storage: async (number) => ({ messages: number * 1234, mailBytes: number * 5e8, imageBytes: 2e6, summaries: 12, translations: 0 }),
   clearKept: async () => {},
   allowedSenders: async (number) => senders[number] ?? [],
+  addSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: [...(a.sendAs ?? []), address] } : a))),
+  removeSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: a.sendAs.filter((s) => s !== address) } : a))),
   forgetSender: async (number, sender) => void (senders[number] = senders[number].filter((s) => s !== sender)),
   unreadCounts: async (account = shownAccount()) => ({ primary: [...unread].filter((id) => id.startsWith(`${account}-`)).length, promotions: Number(q.get('p') ?? 1823), spam: 0 }),
   listThreads: async (view, _cursor, _limit, keep) =>

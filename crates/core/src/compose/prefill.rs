@@ -74,10 +74,35 @@ pub fn mailbox_key(s: &str) -> String {
     }
 }
 
-/// A reply or reply-all draft to `orig`. `me` is the account address;
-/// `tz_offset_secs` is the local UTC offset used in the quote line.
-pub fn reply(orig: &Original, me: &str, all: bool, tz_offset_secs: i32) -> Draft {
+/// Which of `aliases` (other addresses the user sends from) answers `orig`: the
+/// one that sent it or got it. `None` is the account address `me`, which goes
+/// first.
+fn received_by(orig: &Original, me: &str, aliases: &[String]) -> Option<String> {
     let me = mailbox_key(me);
+    let mut there = orig.sender.iter().chain(&orig.to).chain(&orig.cc);
+    let there: Vec<String> = there.by_ref().map(|a| mailbox_key(a)).collect();
+    if there.contains(&me) {
+        return None;
+    }
+    let is = |alias: &&String| there.contains(&mailbox_key(alias));
+    aliases.iter().find(is).cloned()
+}
+
+/// A reply or reply-all draft to `orig`. `me` is the account address, `aliases`
+/// are the other addresses the user sends from; `tz_offset_secs` is the local
+/// UTC offset used in the quote line.
+pub fn reply(
+    orig: &Original,
+    me: &str,
+    aliases: &[String],
+    all: bool,
+    tz_offset_secs: i32,
+) -> Draft {
+    let from = received_by(orig, me, aliases);
+    let mine: Vec<String> = std::iter::once(me)
+        .chain(aliases.iter().map(String::as_str))
+        .map(mailbox_key)
+        .collect();
     // Empty when the mail names no clear address: the user fills in To.
     let target = orig
         .reply_to
@@ -86,8 +111,8 @@ pub fn reply(orig: &Original, me: &str, all: bool, tz_offset_secs: i32) -> Draft
         .unwrap_or_default();
     // Replying to one's own message goes to the people it was sent to, as
     // in Gmail.
-    let own = mailbox_key(&target) == me;
-    let mut seen = vec![me];
+    let own = mine.contains(&mailbox_key(&target));
+    let mut seen = mine;
     let mut take = |list: &mut Vec<String>, a: &String| {
         let k = mailbox_key(a);
         if !k.is_empty() && !seen.contains(&k) {
@@ -139,7 +164,7 @@ pub fn reply(orig: &Original, me: &str, all: bool, tz_offset_secs: i32) -> Draft
         forward_of: None,
         attachments: Vec::new(),
         updated_at: 0,
-        from: None,
+        from,
         rev: 0,
         removed: false,
         sign: false,
@@ -149,7 +174,7 @@ pub fn reply(orig: &Original, me: &str, all: bool, tz_offset_secs: i32) -> Draft
 
 /// A forward draft of `orig`, without recipients. Attachments are added by
 /// the service, which has the blobs.
-pub fn forward(orig: &Original, tz_offset_secs: i32) -> Draft {
+pub fn forward(orig: &Original, me: &str, aliases: &[String], tz_offset_secs: i32) -> Draft {
     let header = [
         "---------- Forwarded message ---------".to_owned(),
         format!("From: {}", escape(&orig.from)),
@@ -178,7 +203,7 @@ pub fn forward(orig: &Original, tz_offset_secs: i32) -> Draft {
         forward_of: Some(orig.gm_msgid),
         attachments: Vec::new(),
         updated_at: 0,
-        from: None,
+        from: received_by(orig, me, aliases),
         rev: 0,
         removed: false,
         sign: false,

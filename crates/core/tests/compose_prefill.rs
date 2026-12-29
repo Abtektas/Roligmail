@@ -27,13 +27,13 @@ fn orig() -> Original {
 
 #[test]
 fn reply_targets_reply_to_then_from() {
-    let d = reply(&orig(), "burak@x.com", false, 3600);
+    let d = reply(&orig(), "burak@x.com", &[], false, 3600);
     assert_eq!(d.kind, DraftKind::Reply);
     assert_eq!(d.to, ["Ali Veli <ali@x.com>"]);
     assert!(d.cc.is_empty());
     let mut o = orig();
     o.reply_to = Some("list@x.com".into());
-    assert_eq!(reply(&o, "burak@x.com", false, 0).to, ["list@x.com"]);
+    assert_eq!(reply(&o, "burak@x.com", &[], false, 0).to, ["list@x.com"]);
 }
 
 #[test]
@@ -41,14 +41,14 @@ fn unclear_sender_is_quoted_but_not_a_recipient() {
     let mut o = orig();
     o.from = "a@x.com <b@x.com>, <c@x.com>".into();
     o.sender = None;
-    let d = reply(&o, "burak@x.com", false, 0);
+    let d = reply(&o, "burak@x.com", &[], false, 0);
     assert!(d.to.is_empty());
     assert!(d.html.contains("b@x.com"));
 }
 
 #[test]
 fn reply_all_drops_self_case_insensitive() {
-    let d = reply(&orig(), "burak@x.com", true, 0);
+    let d = reply(&orig(), "burak@x.com", &[], true, 0);
     assert_eq!(d.kind, DraftKind::ReplyAll);
     assert_eq!(d.to, ["Ali Veli <ali@x.com>", "Can <can@x.com>"]);
     // Self removed in any case; can@x.com already in To; deniz kept.
@@ -63,27 +63,27 @@ fn subject_prefix_not_doubled() {
     assert_eq!(prefixed("hi", "Re:"), "Re: hi");
     assert_eq!(prefixed("", "Re:"), "Re: ");
     assert_eq!(
-        reply(&orig(), "burak@x.com", false, 0).subject,
+        reply(&orig(), "burak@x.com", &[], false, 0).subject,
         "Re: Toplantı"
     );
 }
 
 #[test]
 fn reply_sets_threading_headers() {
-    let d = reply(&orig(), "burak@x.com", false, 0);
+    let d = reply(&orig(), "burak@x.com", &[], false, 0);
     assert_eq!(d.in_reply_to.as_deref(), Some("<m1@x.com>"));
     assert_eq!(d.references.as_deref(), Some("<r0@x.com> <m1@x.com>"));
     let mut o = orig();
     o.references = None;
     assert_eq!(
-        reply(&o, "b@x.com", false, 0).references.as_deref(),
+        reply(&o, "b@x.com", &[], false, 0).references.as_deref(),
         Some("<m1@x.com>")
     );
 }
 
 #[test]
 fn quote_wraps_original() {
-    let d = reply(&orig(), "burak@x.com", false, 3600);
+    let d = reply(&orig(), "burak@x.com", &[], false, 3600);
     let line = on_line(&orig(), 3600);
     assert_eq!(
         line,
@@ -100,7 +100,7 @@ fn quote_wraps_original() {
 
 #[test]
 fn forward_has_header_block() {
-    let d = forward(&orig(), 0);
+    let d = forward(&orig(), "burak@x.com", &[], 0);
     assert_eq!(d.kind, DraftKind::Forward);
     assert_eq!(d.subject, "Fwd: Toplantı");
     assert!(d.to.is_empty() && d.cc.is_empty());
@@ -123,7 +123,7 @@ fn quote_falls_back_to_escaped_text() {
     let mut o = orig();
     o.html = None;
     o.text = Some("a < b\nikinci".into());
-    let d = reply(&o, "burak@x.com", false, 0);
+    let d = reply(&o, "burak@x.com", &[], false, 0);
     assert!(d.html.contains("a &lt; b<br>ikinci"));
 }
 
@@ -132,18 +132,18 @@ fn reply_to_own_message_goes_to_its_recipients() {
     let mut o = orig();
     o.from = "Burak <BURAK@x.com>".into();
     o.sender = Some(o.from.clone());
-    let d = reply(&o, "burak@x.com", false, 0);
+    let d = reply(&o, "burak@x.com", &[], false, 0);
     assert_eq!(d.to, ["Can <can@x.com>"], "own address never a recipient");
-    let d = reply(&o, "burak@x.com", true, 0);
+    let d = reply(&o, "burak@x.com", &[], true, 0);
     assert_eq!(d.to, ["Can <can@x.com>"]);
     assert_eq!(d.cc, ["deniz@x.com"]);
 }
 
 #[test]
 fn quote_is_marked_for_reopening() {
-    let d = reply(&orig(), "burak@x.com", false, 0);
+    let d = reply(&orig(), "burak@x.com", &[], false, 0);
     assert!(d.html.starts_with(&format!("<p></p>{QUOTE_MARK}")));
-    let f = forward(&orig(), 0);
+    let f = forward(&orig(), "burak@x.com", &[], 0);
     assert!(f.html.starts_with(&format!("<p></p>{QUOTE_MARK}")));
 }
 
@@ -154,10 +154,10 @@ fn reply_to_note_to_self_goes_to_me() {
     o.sender = Some(o.from.clone());
     o.to = vec!["Burak <BURAK@x.com>".into()];
     o.cc = vec![];
-    let d = reply(&o, "burak@x.com", false, 0);
+    let d = reply(&o, "burak@x.com", &[], false, 0);
     assert_eq!(d.to, ["Burak <burak@x.com>"], "as in Gmail: back to me");
     assert_eq!(
-        reply(&o, "burak@x.com", true, 0).to,
+        reply(&o, "burak@x.com", &[], true, 0).to,
         ["Burak <burak@x.com>"]
     );
 }
@@ -167,12 +167,15 @@ fn another_spelling_of_my_gmail_address_is_still_me() {
     let mut o = orig();
     o.to = vec!["Me <first.last@gmail.com>".into(), "can@x.com".into()];
     o.cc = vec!["firstlast@googlemail.com".into(), "f.irst@x.com".into()];
-    let d = reply(&o, "firstlast@gmail.com", true, 0);
+    let d = reply(&o, "firstlast@gmail.com", &[], true, 0);
     assert_eq!(d.to, ["Ali Veli <ali@x.com>", "can@x.com"]);
     // Only Gmail ignores dots.
     assert_eq!(d.cc, ["f.irst@x.com"]);
     o.sender = Some("Me <first.last@gmail.com>".into());
-    assert_eq!(reply(&o, "firstlast@gmail.com", false, 0).to, ["can@x.com"]);
+    assert_eq!(
+        reply(&o, "firstlast@gmail.com", &[], false, 0).to,
+        ["can@x.com"]
+    );
 }
 
 #[test]
@@ -264,4 +267,29 @@ fn text_stays_readable_without_its_background_picture() {
         assert!(clean.contains("color:#fff"), "{kept}: {clean}");
         assert!(!clean.contains("x.com"), "{kept}: {clean}");
     }
+}
+
+#[test]
+fn another_address_of_the_user_answers_what_it_got() {
+    let me = "burak@x.com";
+    let aliases = ["Info <info@club.example>".to_owned()];
+    let mut o = orig();
+    // Both got it: the account address answers, and neither is a recipient.
+    o.cc = vec!["INFO@club.example".into()];
+    let d = reply(&o, me, &aliases, true, 0);
+    assert_eq!(d.from, None);
+    assert_eq!(d.cc, Vec::<String>::new());
+    // Only the other one.
+    o.to = vec!["info@club.example".into(), "can@x.com".into()];
+    let d = reply(&o, me, &aliases, true, 0);
+    assert_eq!(d.from.as_deref(), Some("Info <info@club.example>"));
+    assert_eq!(d.to, ["Ali Veli <ali@x.com>", "can@x.com"]);
+    assert_eq!(forward(&o, me, &aliases, 0).from, d.from);
+    assert_eq!(reply(&o, me, &[], true, 0).from, None);
+    // The user's own mail from that address goes to the same people again.
+    o.sender = Some("info@club.example".into());
+    o.to = vec!["can@x.com".into()];
+    let d = reply(&o, me, &aliases, false, 0);
+    assert_eq!(d.from.as_deref(), Some("Info <info@club.example>"));
+    assert_eq!(d.to, ["can@x.com"]);
 }

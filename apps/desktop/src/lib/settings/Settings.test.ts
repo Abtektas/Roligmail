@@ -148,6 +148,32 @@ test('open_at_login_is_asked_of_macos', async () => {
   expect(screen.getByRole('alert').textContent).toBe('not allowed');
 });
 
+test('another_address_to_send_from_is_added_and_removed', async () => {
+  const account = { number: 1, email: 'u@example.com', open: true, labels: true };
+  const read = vi.spyOn(api, 'accounts');
+  const add = vi.spyOn(api, 'addSendAs').mockRejectedValueOnce('not a valid address: club').mockResolvedValue();
+  const remove = vi.spyOn(api, 'removeSendAs').mockResolvedValue();
+  await open('mail');
+  const field = screen.getByLabelText(text.addSendAs, { selector: 'input' }) as HTMLInputElement;
+  const submit = async (value: string) => {
+    await fireEvent.input(field, { target: { value } });
+    await fireEvent.submit(field.form!);
+    await flush();
+  };
+  await submit('club');
+  expect(screen.getByText(/not a valid address/)).toBeTruthy();
+  expect(field.value).toBe('club');
+  read.mockResolvedValue([{ ...account, sendAs: ['Club <c@x.no>'] }]);
+  await submit('Club <c@x.no>');
+  expect(add).toHaveBeenLastCalledWith(1, 'Club <c@x.no>');
+  expect(field.value).toBe('');
+  read.mockResolvedValue([account]);
+  await fireEvent.click(screen.getByRole('button', { name: `${text.remove}: Club <c@x.no>` }));
+  await flush();
+  expect(remove).toHaveBeenCalledWith(1, 'Club <c@x.no>');
+  expect(screen.queryByText('Club <c@x.no>')).toBeNull();
+});
+
 test('images_undo_and_senders', async () => {
   vi.mocked(api.allowedSenders).mockResolvedValueOnce(['a@x.no', 'b@x.no']).mockResolvedValue(['b@x.no']);
   const forget = vi.spyOn(api, 'forgetSender').mockResolvedValue();
