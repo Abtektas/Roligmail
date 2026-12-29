@@ -3,7 +3,6 @@
 
 use crate::dto::{self, MailId, RowId};
 use crate::logging;
-use crate::merge;
 use crate::notify::{self, Target};
 use crate::platform::files::sanitize_filename;
 use crate::platform::notifications;
@@ -16,6 +15,7 @@ use roligmail_core::accounts::{self, AccountNo, InAccount};
 use roligmail_core::auth::KeychainStore;
 use roligmail_core::compose::DraftId;
 use roligmail_core::lock::private_dir;
+use roligmail_core::merge;
 use roligmail_core::mime::{Disposition, PartInfo};
 use roligmail_core::search::parse_query;
 use roligmail_core::service::{MailService, MicrosoftClient, UndoToken};
@@ -668,11 +668,8 @@ pub fn search_local(
         return search(&*svc(&state, account)?);
     }
     let lists = of_each(&state, search)?;
-    // Best first, or newest first when the query has no words to rank by.
-    Ok(match parse_query(&q).fts() {
-        Some(_) => merge::in_turn(lists, limit as usize),
-        None => merge::by_date(lists, |h| h.date, limit as usize),
-    })
+    let q = parse_query(&q);
+    Ok(merge::hits(&q, lists, |h| h.date, limit as usize))
 }
 
 /// Extra hits from Gmail (`X-GM-RAW`), skipping threads already shown.

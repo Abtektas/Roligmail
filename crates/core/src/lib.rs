@@ -9,6 +9,7 @@ pub mod error;
 pub mod events;
 pub mod gmail;
 pub mod lock;
+pub mod merge;
 pub mod microsoft;
 pub mod mime;
 pub mod ops;

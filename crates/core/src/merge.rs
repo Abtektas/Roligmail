@@ -1,11 +1,12 @@
 //! One list out of the lists of several accounts.
 
+use crate::search::Query;
 use std::cmp::Reverse;
 use std::collections::VecDeque;
 
 /// The newest `limit` of all. Each list is newest first. With equal dates the
-/// order is that of the lists, and inside a list it stays as it was:
-/// [`Cursor::within`](crate::dto::Cursor::within) relies on both.
+/// order is that of the lists, and inside a list it stays as it was: the
+/// cursor of the window (`Cursor::within` in `dto.rs`) relies on both.
 pub fn by_date<T>(lists: Vec<Vec<T>>, date: impl Fn(&T) -> i64, limit: usize) -> Vec<T> {
     let mut all: Vec<T> = lists.into_iter().flatten().collect();
     // A stable sort.
@@ -28,6 +29,15 @@ pub fn in_turn<T>(lists: Vec<Vec<T>>, limit: usize) -> Vec<T> {
         }
     }
     all
+}
+
+/// The local hits of `q`: best first, or newest first when the query has no
+/// words to rank by.
+pub fn hits<T>(q: &Query, lists: Vec<Vec<T>>, date: impl Fn(&T) -> i64, limit: usize) -> Vec<T> {
+    match q.fts() {
+        Some(_) => in_turn(lists, limit),
+        None => by_date(lists, date, limit),
+    }
 }
 
 #[cfg(test)]

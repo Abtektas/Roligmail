@@ -27,7 +27,6 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 
 | What | Where to read on |
 |---|---|
-| MCP server and `mailctl` for all accounts, not only the first | [F7, step 5](f7-accounts.md#steps) |
 | Translation and summaries on Linux, with a model on the user's own computer | [F6](f6-local-llm.md#linux-translation-and-summaries) |
 | Measuring the summaries again with new mails; 0.1.0 went out without it | [F6](f6-local-llm.md#first-version-on-the-mac) |
 | Sorting mail into categories and search by meaning, with a local model. Models were measured; nothing is built | [Design §13](2026-12-10-gmail-client-design.md#13-extension-points-built-today-used-later) |

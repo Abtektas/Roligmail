@@ -16,7 +16,7 @@ fn initialize_list_and_call_every_tool() {
     drop(f.store);
 
     let mut server = Command::new(env!("CARGO_BIN_EXE_roligmail-mcp"))
-        .env("MAILCLIENT_DATA_DIR", f.dir.path())
+        .env("MAILCLIENT_DATA_DIR", &f.dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -75,14 +75,14 @@ fn initialize_list_and_call_every_tool() {
     };
     let (failed, text) = call(2, "search_mail", json!({ "query": "report" }));
     assert!(!failed, "{text}");
-    assert!(text.contains(r#""thread_id":"1""#), "{text}");
-    let (failed, text) = call(3, "read_thread", json!({ "thread_id": "1" }));
+    assert!(text.contains(r#""thread_id":"1-1""#), "{text}");
+    let (failed, text) = call(3, "read_thread", json!({ "thread_id": "1-1" }));
     assert!(!failed, "{text}");
     assert!(text.contains("The report is attached."), "{text}");
-    let (failed, text) = call(4, "list_attachments", json!({ "thread_id": "1" }));
+    let (failed, text) = call(4, "list_attachments", json!({ "thread_id": "1-1" }));
     assert!(!failed, "{text}");
     assert!(text.contains("q3.pdf"), "{text}");
-    let (failed, text) = call(5, "read_thread", json!({ "thread_id": "404" }));
+    let (failed, text) = call(5, "read_thread", json!({ "thread_id": "1-404" }));
     assert!(failed, "{text}");
 
     drop(stdin);

@@ -10,3 +10,7 @@ repository.workspace = true
 libc = "0.2"
 roligmail-core = { path = "../../crates/core" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+
+[dev-dependencies]
+roligmail-core = { path = "../../crates/core", features = ["testing"] }
+tempfile = "3"

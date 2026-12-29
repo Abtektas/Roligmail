@@ -6,19 +6,30 @@ the official Rust SDK [`rmcp`](https://github.com/modelcontextprotocol/rust-sdk)
 
 ## What it can and cannot do
 
-It opens `mail.db` read-only and reads downloaded bodies from `blobs/`. It has
+For each account it opens `mail.db` read-only and reads downloaded bodies from `blobs/`. It has
 no tool that writes, sends, marks read, downloads or uses the network, it never
 migrates the database, and it does not touch the Keychain.
 
 ## Tools
 
-Ids are decimal strings, because they do not fit a JSON number.
+Ids are strings such as `2-1885474521709770048`: the number of the account, then
+the id in it. Two accounts can hold the same id, so one without an account is
+refused. Ids that the server gave out before it knew several accounts had no
+number; search again to get the new ones.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `search_mail` | `query`, `limit`, `offset`, `include_spam_trash` | One hit per thread: thread id, message id, date, sender, subject, snippet |
+| `search_mail` | `query`, `account`, `limit`, `offset`, `include_spam_trash` | One hit per thread: account, thread id, message id, date, sender, subject, snippet |
 | `read_thread` | `thread_id`, `limit`, `offset`, `body_offset`, `include_spam_trash` | Messages, oldest first, with plain-text bodies, and the words of a body that the HTML version does not have |
 | `list_attachments` | `thread_id`, `limit`, `offset`, `include_spam_trash` | File name, type, size, message id. Never the content |
+
+`search_mail` covers all accounts, and `accounts` in the result lists their
+addresses. `account`, an address or a number, picks one. The ranks of two
+mailboxes cannot be compared, so hits take turns: the best of each account, then
+the second best of each. A query without words, such as `is:unread`, is sorted by
+date. An account that cannot be read does not hide the others:
+`accounts_not_searched` names it by its number, with the reason. `read_thread` and
+`list_attachments` name the account of the thread.
 
 The query syntax is the local search of the app: words, `"phrases"`, `from:`,
 `to:`, `subject:`, `has:attachment`, `is:unread`, `is:starred`. Operators that
@@ -30,7 +41,7 @@ only Gmail understands are an error, not an empty result. With `include_spam_tra
 | What | Limit |
 |---|---|
 | Search hits per call | 20, at most 50 |
-| Search window (`offset` + `limit`) | the 500 best local hits |
+| Search window (`offset` + `limit`) | the 500 best local hits of each account |
 | Query length | 500 characters |
 | Messages per `read_thread` call | 5, at most 10 |
 | Body characters per message | 6000; `body_offset` reads on |
@@ -75,7 +86,6 @@ the model provider of the client.
   19% had such words, mostly the preview line of a newsletter.
 - Removing invisible characters also splits some emoji sequences and drops the
   zero-width non-joiner that some scripts use.
-- The first account only, also when the app has more. Changes in step 5 of [F7](f7-accounts.md).
 
 ## Test plan
 
@@ -83,6 +93,8 @@ Synthetic mail only, in a temporary data directory.
 
 - Tools and limits: paging, caps, truncation, Spam and Trash, a body not yet
   downloaded, a wrong schema version, a missing database.
+- Two accounts that hold the same ids: search, paging, reading, one account that
+  cannot be read, and one that was removed.
 - A hostile mail: injected instructions, forged address in the display name,
   invisible and control characters, HTML only, a fake end of data.
 - End to end over stdio: initialize, list tools, call each tool.

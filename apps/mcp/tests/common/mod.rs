@@ -3,13 +3,19 @@
 // Each test file uses its own part of this.
 #![allow(dead_code)]
 
+use roligmail_core::accounts::AccountNo;
 use roligmail_core::blobs::BlobStore;
 use roligmail_core::mime;
 use roligmail_core::store::{Flags, MessageMeta, Store};
 use roligmail_core::{AccountId, FolderId};
+use std::path::{Path, PathBuf};
 
 pub struct Fixture {
-    pub dir: tempfile::TempDir,
+    /// The data folder; `None` for the accounts after the first, which lie in
+    /// the folder of the first.
+    temp: Option<tempfile::TempDir>,
+    /// The folder of the account.
+    pub dir: PathBuf,
     pub store: Store,
     pub acct: AccountId,
     pub all: FolderId,
@@ -19,12 +25,22 @@ pub struct Fixture {
 
 pub fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(&dir.path().join("mail.db")).unwrap();
-    let acct = store.ensure_account("me@example.test").unwrap();
+    let mut first = account(dir.path(), 1, "me@example.test");
+    first.temp = Some(dir);
+    first
+}
+
+/// The mailbox of account `number` in the data folder `data`.
+pub fn account(data: &Path, number: u32, email: &str) -> Fixture {
+    let dir = AccountNo::new(number).unwrap().folder(data);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut store = Store::open(&dir.join("mail.db")).unwrap();
+    let acct = store.ensure_account(email).unwrap();
     let all = store.ensure_special_folder(acct, "\\All").unwrap();
     let junk = store.ensure_special_folder(acct, "\\Junk").unwrap();
     let trash = store.ensure_special_folder(acct, "\\Trash").unwrap();
     Fixture {
+        temp: None,
         dir,
         store,
         acct,
@@ -64,7 +80,7 @@ impl Fixture {
 
     /// Records `raw` as the downloaded message `id`.
     pub fn body(&mut self, id: u64, raw: &str) {
-        let blobs = BlobStore::new(self.dir.path().join("blobs"));
+        let blobs = BlobStore::new(self.dir.join("blobs"));
         let hash = blobs.put(raw.as_bytes()).unwrap();
         let parsed = mime::parse(raw.as_bytes());
         self.store

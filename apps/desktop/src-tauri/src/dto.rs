@@ -353,7 +353,7 @@ impl Cursor {
     }
 
     /// Where `account` goes on in a list of several accounts, which is sorted
-    /// by date and then by account: see [`crate::merge::by_date`].
+    /// by date and then by account: see [`roligmail_core::merge::by_date`].
     pub fn within(&self, account: AccountNo) -> ThreadCursor {
         // Stands before or after every row with the date of the cursor. The
         // database compares the ids as signed numbers.
