@@ -2701,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "mailctl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "roligmail-core",
@@ -3863,14 +3863,14 @@ dependencies = [
 
 [[package]]
 name = "roligmail-apple-bridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libtest-mimic",
 ]
 
 [[package]]
 name = "roligmail-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "apple-native-keyring-store",
@@ -3921,7 +3921,7 @@ dependencies = [
 
 [[package]]
 name = "roligmail-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -3953,7 +3953,7 @@ dependencies = [
 
 [[package]]
 name = "roligmail-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rmcp",
  "roligmail-core",
