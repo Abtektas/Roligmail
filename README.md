@@ -104,7 +104,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - Notifications since the app was renamed, and waking after a long sleep.
 - Updates: checking, downloading and replacing have automated tests, and the Linux
   app found a newer version on a local test server on 2026-12-25. No installed Mac
-  app has replaced itself yet: 0.1.0 is the first release.
+  app has replaced itself yet: 0.2.0 is the first release that 0.1.0 can update to.
 - Another person's Mac or account, an Intel Mac, and macOS versions other than
   the developer's.
 
