@@ -6,6 +6,8 @@
   import { menuActions, performReporting, rowActions } from './actions';
   import { ACTION_ICONS } from './actionIcons';
   import { appearance } from './appearance';
+  import type { Names } from './accounts';
+  import AccountTag from './AccountTag.svelte';
   import Avatar from './Avatar.svelte';
   import { groupByDay } from './dayGroups';
   import { formatRowDate, senderName } from './format';
@@ -28,6 +30,7 @@
     keys = true,
     follow = false,
     openId = null,
+    names = null,
     onview,
     onopen,
     onclosed = () => {},
@@ -44,6 +47,8 @@
     follow?: boolean;
     /** The thread in the reading pane. */
     openId?: Id | null;
+    /** Names the account in each row. */
+    names?: Names | null;
     onview: (v: View) => void;
     onopen: (t: Thread) => void;
     /** An action on its row took the open thread out of the list. */
@@ -312,6 +317,7 @@
                 </span>
                 <span class="line">
                   <span class="s">{t.subject || strings.noSubject}</span>
+                  {#if names}<AccountTag name={names[t.account]} />{/if}
                   {#if t.starred}<span class="starred" role="img" aria-label={strings.starred}><Icon name="star" /></span>{/if}
                   {#if t.unread}<span class="dot" role="img" aria-label={strings.unread}></span>{/if}
                 </span>

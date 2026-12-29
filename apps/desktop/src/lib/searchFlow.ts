@@ -1,8 +1,8 @@
-import type { Hit, Id } from './api';
+import type { AccountNo, Hit, Id } from './api';
 
 export interface SearchApi {
   searchLocal(q: string, limit: number): Promise<Hit[]>;
-  searchServer(q: string, limit: number, exclude: Id[]): Promise<Hit[]>;
+  searchServer(account: AccountNo, q: string, limit: number, exclude: Id[]): Promise<Hit[]>;
 }
 
 export interface SearchState {
@@ -12,7 +12,8 @@ export interface SearchState {
   server: Hit[];
   localPending: boolean;
   serverPending: boolean;
-  serverFailed: boolean;
+  /** The accounts whose server gave no answer. */
+  serverFailed: AccountNo[];
 }
 
 const LIMIT = 50;
@@ -44,10 +45,11 @@ let generation = 0;
 
 /**
  * Local hits first, at once; then, when there are fewer than LIMIT (or
- * only Gmail can answer), Gmail's extra hits. A newer `run` makes every
- * later result of this one disappear.
+ * only Gmail can answer), Gmail's extra hits. Each of `accounts` is asked on
+ * its own: a slow or a failing one does not hold back the others. A newer
+ * `run` makes every later result of this one disappear.
  */
-export function run(q: string, api: SearchApi, onUpdate: (s: SearchState) => void): void {
+export function run(q: string, api: SearchApi, accounts: AccountNo[], onUpdate: (s: SearchState) => void): void {
   const gen = ++generation;
   const live = () => gen === generation;
   const state: SearchState = {
@@ -56,23 +58,30 @@ export function run(q: string, api: SearchApi, onUpdate: (s: SearchState) => voi
     server: [],
     localPending: true,
     serverPending: false,
-    serverFailed: false,
+    serverFailed: [],
   };
   const emit = () => live() && onUpdate({ ...state });
 
   const server = (limit: number) => {
     state.serverPending = true;
     emit();
-    api
-      .searchServer(q, limit, state.local.map((h) => h.thrid))
-      .then(
-        (hits) => (state.server = hits),
-        () => (state.serverFailed = true),
-      )
-      .finally(() => {
-        state.serverPending = false;
-        emit();
-      });
+    let waiting = accounts.length;
+    for (const account of accounts) {
+      const known = state.local.filter((h) => h.account === account).map((h) => h.thrid);
+      api
+        .searchServer(account, q, limit, known)
+        .then(
+          (hits) => {
+            const other = state.server;
+            state.server = other.length ? [...other, ...hits].sort((a, b) => b.date - a.date) : hits;
+          },
+          () => (state.serverFailed = [...state.serverFailed, account]),
+        )
+        .finally(() => {
+          state.serverPending = --waiting > 0;
+          emit();
+        });
+    }
   };
 
   if (isServerOnly(q)) {

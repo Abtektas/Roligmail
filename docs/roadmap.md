@@ -21,13 +21,12 @@ Rule: every phase starts with its own plan. Plans are written from the actual re
 
 ## Open work
 
-As of 2026-12-26, for contributors and for agents that work on the code. What is not tested and what is known to be wrong stands in the [Status](../README.md#status) of the README and is not repeated here. To take something up, open an issue first, so that nobody does the work twice. When something is finished, take it out here and correct the Status.
+As of 2026-12-29, for contributors and for agents that work on the code. What is not tested and what is known to be wrong stands in the [Status](../README.md#status) of the README and is not repeated here. To take something up, open an issue first, so that nobody does the work twice. When something is finished, take it out here and correct the Status.
 
 ### Planned
 
 | What | Where to read on |
 |---|---|
-| One inbox and one search for all accounts | [F7, step 4](f7-accounts.md#steps) |
 | MCP server and `mailctl` for all accounts, not only the first | [F7, step 5](f7-accounts.md#steps) |
 | Translation and summaries on Linux, with a model on the user's own computer | [F6](f6-local-llm.md#linux-translation-and-summaries) |
 | Measuring the summaries again with new mails; 0.1.0 went out without it | [F6](f6-local-llm.md#first-version-on-the-mac) |

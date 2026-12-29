@@ -18,7 +18,9 @@
     onsettings = () => {},
     accounts = [],
     account = null,
+    all = false,
     onaccount = () => {},
+    onall = () => {},
     onadd = () => {},
   }: {
     view: View;
@@ -36,6 +38,9 @@
     accounts?: Account[];
     /** The one whose mail the window shows. */
     account?: AccountNo | null;
+    /** The window shows the mail of every account. */
+    all?: boolean;
+    onall?: () => void;
     onaccount?: (account: AccountNo) => void;
     onadd?: () => void;
   } = $props();
@@ -68,8 +73,14 @@
 <nav class={{ linux }} data-tauri-drag-region>
   {#if accounts.length > 1}
     <div class="accounts" role="group" aria-label={strings.accounts.title}>
+      <button class="item" aria-pressed={all} title={strings.accounts.all} onclick={onall}>
+        <span class="letter" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m12 4 9 5-9 5-9-5Z" /><path d="m3 14 9 5 9-5" /></svg>
+        </span>
+        <span class="label">{strings.accounts.all}</span>
+      </button>
       {#each accounts as a (a.number)}
-        <button class="item" aria-pressed={a.number === account} aria-label={strings.accounts.show(a.email)} title={a.email} onclick={() => onaccount(a.number)}>
+        <button class="item" aria-pressed={!all && a.number === account} aria-label={strings.accounts.show(a.email)} title={a.email} onclick={() => onaccount(a.number)}>
           <span class="letter" aria-hidden="true">{a.email[0]?.toUpperCase()}</span>
           <span class="label">{a.email}</span>
         </button>
@@ -137,6 +148,15 @@
     background: var(--line);
     font-size: 11px;
     font-weight: 600;
+  }
+  .letter svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
   }
   .item[aria-pressed='true'] .letter {
     background: var(--acc);

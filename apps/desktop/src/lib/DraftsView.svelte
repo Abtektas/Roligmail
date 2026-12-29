@@ -1,25 +1,31 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { draftsOf, type Names } from './accounts';
+  import AccountTag from './AccountTag.svelte';
   import { ACTION_ICONS } from './actionIcons';
   import { actionError } from './actions';
-  import { api, onEvent, type DraftSummary } from './api';
+  import { api, onEvent, shownAccount, type AccountNo, type DraftSummary } from './api';
   import { composer, openSaved, panelOf } from './composeStore';
   import { confirm } from './ConfirmDialog.svelte';
   import { formatListDate } from './format';
   import { strings } from './strings';
   import { today } from './today';
 
+  let {
+    accounts = [shownAccount()],
+    names = null,
+  }: {
+    accounts?: AccountNo[];
+    /** Names the account in each row. */
+    names?: Names | null;
+  } = $props();
+
   let drafts = $state<DraftSummary[] | null>(null);
   let error = $state<string | null>(null);
   const now = $derived(new Date($today));
 
   async function load() {
-    try {
-      drafts = await api.listDrafts();
-      error = null;
-    } catch (e) {
-      error = String(e);
-    }
+    ({ drafts, error } = await draftsOf(accounts));
   }
 
   onMount(() => {
@@ -62,7 +68,8 @@
     <p class="empty">{error}</p>
   {:else if drafts && drafts.length === 0}
     <p class="empty">{strings.noDrafts}</p>
-  {:else if drafts}
+  {/if}
+  {#if drafts?.length}
     <ul>
       {#each drafts as d (d.id)}
         <li>
@@ -71,7 +78,10 @@
               <span class="to">{d.to.join(', ') || strings.newMessage}</span>
               <span class="when tabular">{formatListDate(d.updatedAt, now)}</span>
             </span>
-            <span class="subject" data-testid="draft-subject">{d.subject || strings.noSubject}</span>
+            <span class="line">
+              <span class="subject" data-testid="draft-subject">{d.subject || strings.noSubject}</span>
+              {#if names}<AccountTag name={names[d.account]} />{/if}
+            </span>
             <span class="preview">{d.preview}</span>
             {#if d.syncError}
               <span class="state warn">{strings.gmailRefused(d.syncError)}</span>
@@ -145,6 +155,7 @@
     white-space: nowrap;
   }
   .subject {
+    flex: 1;
     font-size: 13.5px;
   }
   .preview {

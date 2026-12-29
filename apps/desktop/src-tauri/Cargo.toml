@@ -38,6 +38,7 @@ block2 = "0.6"
 zbus = "5.19"
 
 [dev-dependencies]
+rusqlite = "0.44.0"
 base64 = "0.23.1"
 roligmail-core = { path = "../../../crates/core", features = ["testing"] }
 tauri = { version = "2", features = ["test"] }

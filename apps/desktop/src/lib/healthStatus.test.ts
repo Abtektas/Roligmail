@@ -1,4 +1,4 @@
-import { healthStatus } from './healthStatus';
+import { healthStatus, worst } from './healthStatus';
 import { strings } from './strings';
 import type { Health } from './api';
 
@@ -26,4 +26,18 @@ test('failed_first_sync_is_not_shown_as_a_download', () => {
   expect(healthStatus({ ...never, problem: { kind: 'failed', detail: 'no route' } }, now)).toBe(strings.initialSyncFailed);
   expect(healthStatus({ ...never, problem: { kind: 'keychain', detail: 'locked' } }, now)).toBe(strings.keychainStatus);
   expect(healthStatus({ ...never, problem: { kind: 'signed_out' } }, now)).toBe(strings.notSignedIn);
+});
+
+test('the_account_in_trouble_stands_for_all', () => {
+  const fine = { ...base, lastSuccessAt: now };
+  const all = [
+    { ...fine, account: 1 },
+    { ...fine, account: 2, lastSuccessAt: now - 60 },
+    { ...fine, account: 3, connected: false },
+    { ...fine, account: 4, warning: 'late' },
+    { ...fine, account: 5, lastSuccessAt: null },
+    { ...fine, account: 6, problem: { kind: 'signed_out' as const } },
+  ];
+  for (let n = 6; n > 1; n--) expect(worst(all.slice(0, n))?.account).toBe(n);
+  expect(worst([])).toBeNull();
 });

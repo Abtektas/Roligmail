@@ -16,7 +16,6 @@ test('commands_that_name_no_id_go_to_the_account_the_window_shows', () => {
     ['unread_counts', api.unreadCounts],
     ['list_threads', () => api.listThreads('primary', null, 10, null)],
     ['search_local', () => api.searchLocal('q', 10)],
-    ['search_server', () => api.searchServer('q', 10, [])],
     ['list_drafts', api.listDrafts],
   ];
   for (const [name, call] of calls) {
@@ -29,6 +28,9 @@ test('settings_and_diagnostics_can_be_for_an_account_the_window_does_not_show', 
   const calls: [string, () => unknown][] = [
     ['health', () => api.health(2)],
     ['diagnostics', () => api.diagnostics(2)],
+    ['unread_counts', () => api.unreadCounts(2)],
+    ['list_drafts', () => api.listDrafts(2)],
+    ['search_server', () => api.searchServer(2, 'q', 10, [])],
     ['sync_now', () => api.syncNow(2)],
     ['allowed_senders', () => api.allowedSenders(2)],
     ['forget_sender', () => api.forgetSender(2, 'a@x.no')],
@@ -39,6 +41,18 @@ test('settings_and_diagnostics_can_be_for_an_account_the_window_does_not_show', 
     call();
     expect(invoke).toHaveBeenLastCalledWith(name, expect.objectContaining({ account: 2 }));
   }
+});
+
+test('with_all_accounts_only_reading_is_for_all_and_a_new_mail_is_from_one', () => {
+  showAccount(2, true);
+  for (const call of [() => api.listThreads('primary', null, 10, null), () => api.searchLocal('q', 10)]) {
+    void call();
+    expect(invoke).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ account: null }));
+  }
+  expect(emptyDraft().account).toBe(2);
+  showAccount(1);
+  void api.searchLocal('q', 10);
+  expect(invoke).toHaveBeenLastCalledWith('search_local', expect.objectContaining({ account: 1 }));
 });
 
 test('a_draft_keeps_its_account_when_the_window_shows_another', () => {

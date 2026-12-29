@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { vi } from 'vitest';
 
@@ -10,7 +10,7 @@ vi.mock('./lib/api', async (orig) => ({
 
 import App from './App.svelte';
 import { accounts } from './lib/accounts';
-import { api, showAccount, shownAccount, type Account, type Counts, type Health, type SyncProblem } from './lib/api';
+import { api, showAccount, shownAccount, type Account, type Counts, type Health, type SyncProblem, type Thread } from './lib/api';
 import { panels } from './lib/composeStore';
 import { strings } from './lib/strings';
 
@@ -379,4 +379,93 @@ test('after_a_removal_another_account_or_the_sign_in_shows', async () => {
   accounts.set([]);
   await flush();
   expect(screen.getByText(strings.signInButton)).toBeTruthy();
+});
+
+const row = (account: number, i: number): Thread => ({
+  account,
+  thrid: `${account}-${i}`,
+  subject: `Subject ${account}-${i}`,
+  snippet: null,
+  participants: [{ name: 'Ann', address: 'a@example.com', raw: '' }],
+  lastDate: 1000 - i,
+  unread: true,
+  messageCount: 1,
+  hasAttachments: false,
+  starred: false,
+});
+const allButton = () => screen.queryByRole('button', { name: strings.accounts.all });
+/** The window with the mail of both accounts. */
+async function showAll() {
+  vi.mocked(api.accounts).mockResolvedValue([FIRST, SECOND]);
+  render(App);
+  await flush();
+  await fireEvent.click(allButton()!);
+  await flush();
+}
+
+test('all_accounts_show_together_with_counts_and_troubles_of_each', async () => {
+  vi.spyOn(api, 'health').mockImplementation(async (n) => health(n === 2 ? { kind: 'signed_out' } : null));
+  vi.mocked(api.unreadCounts).mockImplementation(async (n) => ({ primary: n === 2 ? 5 : 2, promotions: 0, spam: 0 }));
+  await showAll();
+  expect(allButton()!.getAttribute('aria-pressed')).toBe('true');
+  for (const a of [FIRST, SECOND]) expect(accountButton(a)!.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('button', { name: `${strings.views.inbox}, 7` })).toBeTruthy();
+  expect(screen.getByText(strings.accounts.of(SECOND.email, strings.signedOut))).toBeTruthy();
+  expect(screen.getByPlaceholderText(strings.searchAll)).toBeTruthy();
+
+  const reads = vi.mocked(api.listThreads).mock.calls.length;
+  for (const account of [1, 2]) send['threads-changed']({ account, ids: [] });
+  await flush();
+  expect(vi.mocked(api.listThreads).mock.calls.length).toBeGreaterThan(reads);
+
+  // Back to one.
+  await fireEvent.click(accountButton(FIRST)!);
+  await flush();
+  expect(allButton()!.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('button', { name: `${strings.views.inbox}, 2` })).toBeTruthy();
+  expect(screen.queryByText(new RegExp(strings.signedOut))).toBeNull();
+});
+
+test('a_row_of_all_accounts_names_its_account_and_acts_in_it', async () => {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(340);
+  vi.spyOn(api, 'health').mockResolvedValue(health(null));
+  vi.mocked(api.listThreads).mockResolvedValue([row(2, 7), row(1, 7)]);
+  const act = vi.spyOn(api, 'act').mockResolvedValue(['2-1']);
+  await showAll();
+  const second = screen.getByText('Subject 2-7').closest('.row') as HTMLElement;
+  expect(within(second).getByText('v')).toBeTruthy();
+  expect(within(screen.getByText('Subject 1-7').closest('.row') as HTMLElement).getByText('u')).toBeTruthy();
+  await fireEvent.click(within(second).getByRole('button', { name: strings.actionTips.trash }));
+  await flush();
+  expect(act.mock.calls).toEqual([['2-7', 'mail', 'trash']]);
+  expect(screen.queryByText('Subject 2-7')).toBeNull();
+  expect(screen.getByText('Subject 1-7')).toBeTruthy();
+});
+
+test('a_notification_opens_its_mail_without_leaving_all_accounts', async () => {
+  vi.spyOn(api, 'health').mockResolvedValue(health(null));
+  vi.spyOn(api, 'getThread').mockImplementation(async (id) => hello(id));
+  await showAll();
+  vi.mocked(api.takeTarget).mockResolvedValueOnce({ kind: 'thread', account: 2, thrid: '2-7' });
+  send['open-target'](null);
+  await flush();
+  expect(screen.getByText('Hello 2-7')).toBeTruthy();
+  expect(allButton()!.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('all_accounts_end_when_only_one_is_left', async () => {
+  vi.spyOn(api, 'health').mockResolvedValue(health(null));
+  const third = { number: 3, email: 'w@example.com', open: true };
+  await showAll();
+  accounts.set([FIRST, SECOND, third]);
+  await flush();
+  expect(allButton()!.getAttribute('aria-pressed')).toBe('true');
+  // The one that showed last goes: a new mail is from one that is here.
+  accounts.set([SECOND, third]);
+  await flush();
+  expect([allButton()!.getAttribute('aria-pressed'), shownAccount()]).toEqual(['true', 2]);
+  accounts.set([third]);
+  await flush();
+  expect([allButton(), shownAccount()]).toEqual([null, 3]);
 });

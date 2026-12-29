@@ -1,6 +1,6 @@
 # F7: more than one account (plan)
 
-Status: planned on 2026-12-25. Steps 1 to 3 are built, steps 2 and 3 not yet tried with a second real account; steps 4 and 5 are not built. Phase F7 of the [roadmap](roadmap.md).
+Status: planned on 2026-12-25. Steps 1 to 4 are built, steps 2 to 4 not yet tried with a second real account; step 5 is not built. Phase F7 of the [roadmap](roadmap.md).
 
 ## Goal
 
@@ -61,7 +61,7 @@ Rules:
 
 The window treats ids as opaque text. An id gets the number of its account in front, for example `2-1885474521709770048`, and is taken apart in one place (`dto.rs`). That covers ids of threads, messages, drafts, outbox entries and undo tokens, and the `mail://` routes. A notification id without a number, from an older version, means account 1.
 
-Commands without an id (lists, search, a new draft, address suggestions, sync now, storage, allowed senders) get the account as an argument.
+Commands without an id (lists, search, a new draft, address suggestions, sync now, storage, allowed senders) get the account as an argument. Only the thread list and the local search can go without it: then they read every open account, and each row names its own.
 
 Two accounts can hold the same `gm_msgid` or draft id, so the bare number must never choose the account.
 
@@ -77,7 +77,12 @@ Each step is one pull request that leaves `main` usable.
 3. **Daily use with two accounts.** The account in a notification, one unread count in the menu bar for all, "From" in the composer, and storage, allowed senders, diagnostics and "Sign in again" per account. A reply always starts from the account that got the mail.
    - "From" can be changed in a new mail only. A saved draft then moves: it is written to the other account with its files, and after that deleted in the first, where its Gmail copy goes to Trash. If the deletion fails, the new copy is removed again, so that the mail is not in two accounts.
    - Done when: a notification of either account opens the right mail, and a reply leaves from the right address.
-4. **All inboxes, and search in all accounts.** Pages are merged by date with one cursor per account. Rows show their account. Local hits are merged; ranks of two databases are not comparable, so the order across accounts needs a decision when this step starts. Gmail's own search runs per account, and one that fails does not hide the results of the others.
+4. **All inboxes, and search in all accounts.** Rows show their account, and one account that fails does not hide the others.
+   - "All accounts" stands above the accounts in the sidebar. It covers every folder and the drafts, not only the Inbox, and the search too. With one account shown, the search stays in that account.
+   - Pages are merged by date (`src-tauri/src/merge.rs`). One cursor is enough: with equal dates the accounts follow in order, so the last row says for each account where it goes on.
+   - Ranks of two databases are not comparable. Local hits therefore take turns: the best of each account, then the second best of each. A query without words, such as `is:unread`, is sorted by date.
+   - The search on the mail server runs for each account on its own; hits come in as each one answers.
+   - A new mail always has one account: the one that showed last, until the user changes "From".
    - Done when: paging through both inboxes shows every conversation once and in order, also with equal dates.
 5. **MCP and `mailctl`.** `search_mail` covers all accounts and names the account of each hit; `mailctl` gets an option for the account. The ids that MCP returns change, so [f5-mcp.md](f5-mcp.md) changes too.
    - Done when: Claude finds and reads mail of both accounts, and still cannot write.

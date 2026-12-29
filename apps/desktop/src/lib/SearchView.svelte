@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { focusSelected, inOverlay, onOwnButton, typingIn } from './keys';
-  import { api, type Hit, type Id } from './api';
+  import { api, shownAccount, type AccountNo, type Hit, type Id } from './api';
+  import type { Names } from './accounts';
+  import AccountTag from './AccountTag.svelte';
   import AnswerSlot from './AnswerSlot.svelte';
   import Avatar from './Avatar.svelte';
   import { formatListDate, senderName } from './format';
@@ -18,6 +20,8 @@
     keys = true,
     follow = false,
     openId = null,
+    accounts = [shownAccount()],
+    names = null,
     onopen,
   }: {
     query: string;
@@ -28,6 +32,10 @@
     follow?: boolean;
     /** The thread in the reading pane. */
     openId?: Id | null;
+    /** Those to search on the mail server. */
+    accounts?: AccountNo[];
+    /** Names the account in each row. */
+    names?: Names | null;
     onopen: (h: Hit) => void;
   } = $props();
 
@@ -54,7 +62,13 @@
     const q = query;
     selected = -1;
     opening.cancel();
-    run(q, api, (s) => (result = s));
+    const from = untrack(() => accounts);
+    run(q, api, from, (s) => {
+      // Hits of a slower account can come in above the one that is selected.
+      const keep = untrack(() => all[selected]?.thrid);
+      result = s;
+      if (keep) selected = untrack(() => all.findIndex((h) => h.thrid === keep));
+    });
   });
 
   const all = $derived(result ? [...result.local, ...result.server] : []);
@@ -96,7 +110,10 @@
         <span class="f">{senderName(h.from)}</span>
         <span class="d tabular">{formatListDate(h.date, now)}</span>
       </span>
-      <span class="s"><Highlighted segments={h.subject} /></span>
+      <span class="line">
+        <span class="s"><Highlighted segments={h.subject} /></span>
+        {#if names}<AccountTag name={names[h.account]} />{/if}
+      </span>
       {#if h.snippet.length}<span class="snip"><Highlighted segments={h.snippet} /></span>{/if}
     </span>
   </button>
@@ -112,7 +129,7 @@
       {@render row(h, i)}
     {/each}
     {#if !result.localPending && result.local.length === 0 && !result.serverPending && result.server.length === 0}
-      <p class="quiet">{result.serverFailed ? strings.noResults : strings.noResultsAnywhere}</p>
+      <p class="quiet">{result.serverFailed.length ? strings.noResults : strings.noResultsAnywhere}</p>
       {#if !/\bin:/i.test(query)}<p class="quiet">{strings.searchLeavesOut}</p>{/if}
     {/if}
     {#if result.server.length || result.serverPending}
@@ -124,8 +141,10 @@
     {#if result.serverPending}
       <p class="quiet">{strings.searchingGmail}</p>
     {/if}
-    {#if result.serverFailed && (result.local.length > 0)}
-      <p class="quiet">{strings.serverFailed}</p>
+    {#if result.serverFailed.length && all.length > 0}
+      <p class="quiet">
+        {names ? strings.serverFailedFor(result.serverFailed.map((a) => names[a]).join(', ')) : strings.serverFailed}
+      </p>
     {/if}
   {/if}
 </div>
@@ -176,7 +195,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .f {
+  .f,
+  .s {
     flex: 1;
   }
   .s {

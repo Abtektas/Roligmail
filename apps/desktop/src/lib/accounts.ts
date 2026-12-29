@@ -1,5 +1,5 @@
 import { derived, get, writable } from 'svelte/store';
-import { api, type Account, type AccountNo, type Unsent } from './api';
+import { api, type Account, type AccountNo, type DraftSummary, type Unsent } from './api';
 import { closeComposer, composer, saveAll } from './composeStore';
 import { confirm } from './ConfirmDialog.svelte';
 import { strings } from './strings';
@@ -59,6 +59,27 @@ export async function removeAccount(account: Account, started = () => {}): Promi
     await loadAccounts();
   }
   return true;
+}
+
+/** What a row says about its account when the window shows several. */
+export type Names = Record<AccountNo, string>;
+
+/** The part before the @, or the whole address where that is not enough to tell two accounts apart. */
+export function namesOf(accounts: Account[]): Names {
+  const short = (a: Account) => a.email.split('@')[0];
+  const same = (a: Account) => accounts.filter((b) => short(b).toLowerCase() === short(a).toLowerCase());
+  return Object.fromEntries(accounts.map((a) => [a.number, same(a).length > 1 ? a.email : short(a)]));
+}
+
+/** The drafts of `accounts`, newest first. `error`: those of some account could not be read. */
+export async function draftsOf(accounts: AccountNo[]): Promise<{ drafts: DraftSummary[] | null; error: string | null }> {
+  const read = await Promise.allSettled(accounts.map((a) => api.listDrafts(a)));
+  const lists = read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  const failed = read.find((r) => r.status === 'rejected');
+  return {
+    drafts: !lists.length ? null : lists.length === 1 ? lists[0] : lists.flat().sort((a, b) => b.updatedAt - a.updatedAt),
+    error: failed ? String(failed.reason) : null,
+  };
 }
 
 export const emailOf = (all: Account[], number: AccountNo) => all.find((a) => a.number === number)?.email;

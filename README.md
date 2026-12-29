@@ -48,7 +48,7 @@ so reading, searching and moving between messages never waits on the network.
 
 ## Status
 
-As of 2026-12-25. This list is kept by hand; correct it when something changes.
+As of 2026-12-29. This list is kept by hand; correct it when something changes.
 Planned features and jobs to pick up are in the roadmap, under
 [Open work](docs/roadmap.md#open-work).
 
@@ -83,8 +83,9 @@ Planned features and jobs to pick up are in the roadmap, under
   distributions than Ubuntu 24.04.
 - Several accounts: no second real account was tried yet, nor the Keychain with
   two. Adding, switching and removing an account, choosing the sender of a new
-  mail, the account in a notification and the settings of each account have
-  automated tests with made-up mail only.
+  mail, the account in a notification, the settings of each account, and the
+  common lists and search under "All accounts" have automated tests with made-up
+  mail only.
 - The built Mac app since the work on Linux and Microsoft 365: on macOS the
   automated tests ran, and the app of release 0.1.0 started.
 - Whether the fix for quiet Gmail connections stops the dropped connections seen
@@ -106,8 +107,6 @@ Planned features and jobs to pick up are in the roadmap, under
 
 - A notarised download for the Mac: macOS blocks the first start. Nor is there one
   for Macs with an Intel chip.
-- With several accounts: one inbox and one search for all. See the
-  [plan](docs/f7-accounts.md).
 - Microsoft 365: mails and drafts of more than 3 MB, with their attachments, do
   not go out. New mail is looked for every 20 seconds. Shared mailboxes, and an
   app registration that every organisation can use.
@@ -237,7 +236,8 @@ There is no client secret, and none of the ids is one. Archive moves a mail to
 the Archive folder.
 
 **More accounts.** Settings → Accounts adds and removes them; the sidebar switches
-between them. Removing an account deletes its mail from this Mac, not from Gmail.
+between them. "All accounts" shows the mail of all in one list, and the search then
+covers all of them. Removing an account deletes its mail from this Mac, not from Gmail.
 
 ## Building
 

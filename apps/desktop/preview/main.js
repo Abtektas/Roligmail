@@ -1,6 +1,6 @@
 // Stands in for the Rust side: what the window asks for, with made-up mail.
 // In the address: density=compact, p=<unread promotions>, none (nothing unread), accounts=<how many> (0: signed out),
-// update (a new version is there).
+// update (a new version is there), drafts (one in each account).
 import { mount } from 'svelte';
 import '/src/lib/theme.css';
 import App from '/src/App.svelte';
@@ -45,15 +45,22 @@ const senders = { 1: ['news@x.example'], 2: ['club@x.example'] };
 let nextDraft = 1;
 let saved;
 
-const threads = () =>
+/** The accounts whose mail the window shows: the first of its buttons is for all of them. */
+const showing = () => {
+  const all = document.querySelector('.accounts button')?.getAttribute('aria-pressed') === 'true';
+  return all ? accounts.map((a) => a.number) : [shownAccount()];
+};
+
+const threads = (account) =>
   mails.map(([name, subject], i) => {
-    const thrid = `${shownAccount()}-${i + 1}`;
+    const thrid = `${account}-${i + 1}`;
     return {
+      account,
       thrid,
       subject,
       snippet,
       participants: [{ name, address: `a${i}@x.example`, raw: '' }],
-      lastDate: now - i * 7000,
+      lastDate: now - i * 7000 - account * 1500,
       messageCount: i === 1 ? 3 : 1,
       unread: unread.has(thrid),
       hasAttachments: i === 1,
@@ -61,8 +68,16 @@ const threads = () =>
     };
   });
 
+const newest = (rows) => rows.sort((a, b) => b.lastDate - a.lastDate);
+
+const found = (from, text) =>
+  newest(from.flatMap(threads))
+    .filter((t) => (t.subject + t.snippet).toLowerCase().includes(text.toLowerCase()))
+    .map((t) => ({ account: t.account, thrid: t.thrid, msgid: `${t.thrid}1`, from: t.participants[0], date: t.lastDate, subject: [{ text: t.subject, hit: false }], snippet: [{ text: t.snippet, hit: false }], hasAttachments: false }));
+
 function thread(id) {
-  const t = threads()[Number(id.split('-')[1]) - 1];
+  const [account, n] = id.split('-').map(Number);
+  const t = threads(account)[n - 1];
   const message = (n, star) => ({
     msgid: `${id}${n}`,
     from: t.participants[0],
@@ -113,10 +128,15 @@ Object.assign(api, {
   clearKept: async () => {},
   allowedSenders: async (number) => senders[number] ?? [],
   forgetSender: async (number, sender) => void (senders[number] = senders[number].filter((s) => s !== sender)),
-  unreadCounts: async () => ({ primary: [...unread].filter((id) => id.startsWith(`${shownAccount()}-`)).length, promotions: Number(q.get('p') ?? 1823), spam: 0 }),
+  unreadCounts: async (account = shownAccount()) => ({ primary: [...unread].filter((id) => id.startsWith(`${account}-`)).length, promotions: Number(q.get('p') ?? 1823), spam: 0 }),
   listThreads: async (view, _cursor, _limit, keep) =>
-    threads().filter((t) => (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred)),
+    newest(showing().flatMap(threads)).filter((t) => (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred)),
   getThread: async (id) => thread(id),
+  searchLocal: async (q) => found(showing(), q).slice(0, 4),
+  searchServer: async (account, q, _limit, exclude) => {
+    if (account === 2) throw 'offline';
+    return found([account], q).filter((h) => !exclude.includes(h.thrid));
+  },
   loadBody: async () => ({ remoteCount: 0, spam: false, attachments: [], summaryRoom: null, security: security[q.get('smime')] ?? null }),
   openEncrypted: async (_id, key) => {
     if (key.pin !== '1234') throw key.pin ? 'smime:wrong-pin' : 'smime:pin';
@@ -134,7 +154,7 @@ Object.assign(api, {
   act: async (id, _scope, action) => (change[action]?.(id), ['1']),
   star: async () => {},
   undo: async () => {},
-  listDrafts: async () => [],
+  listDrafts: async (account = shownAccount()) => (q.has('drafts') ? [{ account, id: `${account}-1`, kind: 'new', to: ['a@x.example'], subject: `Draft of ${account}`, preview: snippet, attachments: 0, updatedAt: now - account * 60, rev: 1, local: false, synced: true, syncError: null }] : []),
   saveDraft: async (draft) => (saved = { ...draft, id: draft.id ?? `${draft.account}-${nextDraft++}`, rev: draft.rev + 1 }),
   moveDraft: async (_id, _rev, account) => (saved = { ...saved, account, id: `${account}-${nextDraft++}`, rev: 1, from: null }),
   getDraft: async () => null,
