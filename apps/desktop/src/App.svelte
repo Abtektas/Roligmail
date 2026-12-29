@@ -513,6 +513,7 @@
     height: 100vh;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    background: var(--side);
   }
   main {
     display: flex;
@@ -524,7 +525,16 @@
     flex: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
     min-height: 0;
+    padding: 8px 8px 8px 0;
+  }
+  /* The list and the mail are panels on the ground of the sidebar. */
+  .column,
+  .reading {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 12px;
   }
   .panes.split {
     grid-template-columns: clamp(300px, 27vw, var(--list-width)) minmax(0, 1fr);
@@ -534,9 +544,6 @@
     flex-direction: column;
     min-height: 0;
     background: var(--list);
-  }
-  .split .column {
-    border-right: 1px solid var(--line);
   }
   .covered {
     visibility: hidden;
@@ -556,7 +563,7 @@
   }
   .panes:not(.split) .reading {
     position: absolute;
-    inset: 0;
+    inset: 8px 8px 8px 0;
   }
   .reading > :global(article) {
     flex: 1;

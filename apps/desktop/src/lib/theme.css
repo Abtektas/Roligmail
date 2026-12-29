@@ -1,18 +1,18 @@
 /* Design tokens (docs/ui-translate-plan.md, phase 1). System font, no
    gradients. Blue acts, lilac selects, violet (acc2) marks what is new, cyan
-   (accbg) what the app made. The hues follow Tokyo Night. Sidebar, list and
-   mail are three clear steps apart, with a line between them. The theme is the
+   (accbg) what the app made. The hues follow Tokyo Night. List and mail
+   are panels on the darker ground of the sidebar. The theme is the
    window's own: Rust sets it (settings.json), so mail frames follow it too. */
 :root {
   --bg: #ffffff;
-  --side: #cfd0e8;
-  --list: #e9e9f5;
+  --side: #d3d4e4;
+  --list: #f1f1f7;
   --ink: #161a35;
   --ink2: #323859;
   --mute: #474d70;
-  --line: #b4b6d6;
-  --hover: #dadaee;
-  --sel: #cdbdf8;
+  --line: #bfc1d6;
+  --hover: #e2e2ee;
+  --sel: #d2c4f9;
   --acc: #2a55c4;
   --onacc: #ffffff;
   --acc2: #7a35d1;
@@ -20,8 +20,8 @@
   --accink: #0a5272;
   --hit: #ffe9a3;
   --hitink: #161a35;
-  --card: #efeef9;
-  --field: #d6d6ea;
+  --card: #f2f1f9;
+  --field: #dfe0ec;
   --warn: #a31c15;
   --warnbg: #fdecea;
   --star: #9a5200;
@@ -33,15 +33,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #2a2d42;
-    --side: #0e0e15;
-    --list: #191a26;
+    --bg: #272a3b;
+    --side: #0c0d13;
+    --list: #191a25;
     --ink: #eef0ff;
     --ink2: #cfd6f7;
     --mute: #b0b8dc;
-    --line: #474c6e;
-    --hover: #262940;
-    --sel: #513f86;
+    --line: #41455f;
+    --hover: #2c2f43;
+    --sel: #4d3d80;
     --acc: #7aa2f7;
     --onacc: #11121b;
     --acc2: #c9adff;
@@ -49,8 +49,8 @@
     --accink: #9adcff;
     --hit: #6b5412;
     --hitink: #fff4cc;
-    --card: #343852;
-    --field: #363a56;
+    --card: #31354a;
+    --field: #303449;
     --warn: #ff8a80;
     --warnbg: #3a2020;
     --star: #f5c451;
