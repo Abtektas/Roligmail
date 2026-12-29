@@ -32,6 +32,7 @@
     onreply = () => {},
     oncommands,
     onclose,
+    ongone = onclose,
   }: {
     thrid: string;
     scope?: Scope;
@@ -44,6 +45,8 @@
     /** Shows the list of commands. */
     oncommands?: () => void;
     onclose: () => void;
+    /** The conversation left the folder it was opened in, perhaps on another device. */
+    ongone?: () => void;
   } = $props();
 
   type Body = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; info: BodyInfo };
@@ -147,6 +150,7 @@
     offers = {};
     confirmLink = null;
     labelling = false;
+    left = false;
     untrack(() => scroller && (scroller.scrollTop = 0));
     api.getThread(id).then((t) => {
       if (id !== thrid) return;
@@ -166,8 +170,17 @@
   async function update() {
     const id = thrid;
     if (!thread) return;
-    const t = await api.getThread(id).catch(() => null);
+    const t = await api.getThread(id).catch((e) => (e === 'not found' ? 'gone' : null));
     if (!t || id !== thrid || !thread) return;
+    // A single message that left is no reason to close.
+    const here = scope ?? thread.scope;
+    if (t === 'gone' || (thread.scopes.includes(here) && !t.scopes.includes(here))) {
+      // What is being written must not go with it.
+      if (reply) left = true;
+      else ongone();
+      return;
+    }
+    left = false;
     const known = new Set(thread.messages.map((m) => m.msgid));
     thread = t;
     const newest = t.messages.at(-1);
@@ -210,6 +223,8 @@
   /** Nor a label. */
   const labelled = $derived(stars && canLabel(thrid));
   let labelling = $state(false);
+  /** It is gone, but a reply is open. */
+  let left = $state(false);
 
   async function star(m: Message) {
     const on = !m.starred;
@@ -406,13 +421,17 @@
             </button>
           {/if}
         {/each}
+        {#if left}<p class="note" role="status">{strings.goneElsewhere}</p>{/if}
         {#if reply && answered}
           {#key reply.n}
             <ReplyBox
               msgid={answered.msgid}
               mode={reply.mode}
               check={hides[answered.msgid] !== false}
-              onclose={() => (reply = null)}
+              onclose={() => {
+                reply = null;
+                if (left) ongone();
+              }}
             />
           {/key}
         {/if}

@@ -49,6 +49,7 @@ test('body_error_shows_retry', async () => {
     thrid: '7',
     subject: 'Hello',
     scope: 'mail',
+    scopes: ['mail'],
     messages: [
       {
         msgid: '9',
@@ -58,6 +59,7 @@ test('body_error_shows_retry', async () => {
         date: 1,
         snippet: null,
         hasAttachments: false,
+        labels: [],
         attachments: [],
       },
     ],
@@ -78,6 +80,7 @@ test('spam_hides_show_images', async () => {
     thrid: '8',
     subject: 'Win',
     scope: 'mail',
+    scopes: ['mail'],
     messages: [{ msgid: '10', from: { name: 'X', address: 'x@spam.example', raw: '' }, to: [], cc: [], date: 1, snippet: null, hasAttachments: false }],
   });
   loadBody.mockReset();
@@ -93,7 +96,8 @@ function thread(id: string, unread: boolean, scope = 'mail') {
     thrid: id,
     subject: 'Hi',
     scope,
-    messages: [{ msgid: id + 'm', from: { name: 'A', address: 'a@x.no', raw: '' }, to: [], cc: [], date: 1, snippet: null, hasAttachments: false, unread }],
+    scopes: [scope],
+    messages: [{ msgid: id + 'm', from: { name: 'A', address: 'a@x.no', raw: '' }, to: [], cc: [], date: 1, snippet: null, hasAttachments: false, unread, labels: [] }],
   };
 }
 
@@ -269,11 +273,12 @@ const mail = (msgid: string, unread: boolean) => ({
   hasAttachments: false,
   unread,
   draft: false,
+  labels: [],
 });
 
 test('new_mail_shows_in_the_open_thread_and_is_read_once_in_sight', async () => {
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-  const thread = (...messages: ReturnType<typeof mail>[]) => ({ thrid: '7', subject: 'S', scope: 'mail', messages });
+  const thread = (...messages: ReturnType<typeof mail>[]) => ({ thrid: '7', subject: 'S', scope: 'mail', scopes: ['mail'], messages });
   markRead.mockReset().mockResolvedValue(undefined);
   loadBody.mockReset().mockResolvedValue({ remoteCount: 0, spam: false, attachments: [] });
   getThread.mockReset().mockResolvedValue(thread(mail('1', false)));
@@ -309,7 +314,7 @@ async function openForeign(o: object = offer) {
   translation.stopTranslation.mockClear();
   translation.setTranslationSettings.mockClear();
   loadBody.mockReset().mockResolvedValue({ remoteCount: 0, spam: false, attachments: [] });
-  getThread.mockReset().mockResolvedValue({ thrid: '7', subject: 'Hei', scope: 'mail', messages: [mail('1', false)] });
+  getThread.mockReset().mockResolvedValue({ thrid: '7', subject: 'Hei', scope: 'mail', scopes: ['mail'], messages: [mail('1', false)] });
   const view = render(ThreadView, { thrid: '7', onclose: () => {} });
   await flush();
   return view;
@@ -377,7 +382,7 @@ test('a_missing_language_leads_to_the_settings_and_is_looked_for_again', async (
 
 test('reading_the_thread_again_does_not_translate_again', async () => {
   await openForeign({ ...offer, always: true });
-  getThread.mockResolvedValue({ thrid: '7', subject: 'Hei', scope: 'mail', messages: [mail('1', false)] });
+  getThread.mockResolvedValue({ thrid: '7', subject: 'Hei', scope: 'mail', scopes: ['mail'], messages: [mail('1', false)] });
   await fireEvent.focus(window);
   await flush();
   expect(translation.translate).toHaveBeenCalledTimes(1);
@@ -420,7 +425,7 @@ async function openBeforeText(spam: boolean, draft: boolean, summaryRoom: number
   summaries.stopSummary.mockClear();
   summaries.summary.mockClear();
   loadBody.mockReset().mockResolvedValue({ remoteCount: 0, spam, attachments: [], summaryRoom });
-  getThread.mockReset().mockResolvedValue({ thrid: '7', subject: 'Roof', scope: 'mail', messages: [{ ...mail('1', false), draft }] });
+  getThread.mockReset().mockResolvedValue({ thrid: '7', subject: 'Roof', scope: 'mail', scopes: ['mail'], messages: [{ ...mail('1', false), draft }] });
   const view = render(ThreadView, { thrid: '7', onclose: () => {} });
   await flush();
   return view;
@@ -554,4 +559,43 @@ test('spam_and_drafts_get_no_summary', async () => {
   (await openLong(true)).unmount();
   (await openLong(false, true)).unmount();
   expect(summaries.summary).not.toHaveBeenCalled();
+});
+
+test('a_conversation_that_left_its_folder_closes_unless_a_reply_is_open', async () => {
+  loadBody.mockReset().mockResolvedValue({ remoteCount: 0, spam: false, attachments: [] });
+  const ongone = vi.fn();
+  const t = thread('30', false);
+  let changed = 0;
+  getThread.mockResolvedValue(t);
+  const { rerender } = render(ThreadView, { thrid: '30', scope: 'mail', changed, onclose: () => {}, ongone });
+  const now = async (answer: Promise<unknown>) => {
+    getThread.mockReturnValue(answer);
+    await rerender({ changed: ++changed });
+    await flush();
+  };
+  await flush();
+  // One of its mails went to Trash; then the database was busy.
+  await now(Promise.resolve({ ...t, scope: 'trash', scopes: ['mail', 'trash'] }));
+  await now(Promise.reject('database error: busy'));
+  expect(ongone).not.toHaveBeenCalled();
+  newReply.mockRejectedValue('stop here');
+  await fireEvent.click(screen.getByRole('button', { name: strings.replyTo('A') }));
+  await flush();
+  await now(Promise.resolve({ ...t, scope: 'trash', scopes: ['trash'] }));
+  expect(ongone).not.toHaveBeenCalled();
+  expect(screen.getByText(strings.goneElsewhere)).toBeTruthy();
+  // Someone put it back.
+  await now(Promise.resolve(t));
+  expect(screen.queryByText(strings.goneElsewhere)).toBeNull();
+});
+
+test('a_deleted_conversation_closes', async () => {
+  const ongone = vi.fn();
+  getThread.mockResolvedValue(thread('31', false));
+  const { rerender } = render(ThreadView, { thrid: '31', changed: 0, onclose: () => {}, ongone });
+  await flush();
+  getThread.mockRejectedValue('not found');
+  await rerender({ changed: 1 });
+  await flush();
+  expect(ongone).toHaveBeenCalledTimes(1);
 });

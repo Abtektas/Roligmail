@@ -96,7 +96,7 @@ function thread(id) {
     labels: labelled[id] ?? [],
   });
   const messages = t.messageCount === 1 ? [message(1, t.starred)] : [message(1, t.starred), message(2, false), message(3, false)];
-  return { thrid: id, subject: t.subject, scope: 'mail', messages };
+  return { thrid: id, subject: t.subject, scope: 'mail', scopes: ['mail'], messages };
 }
 
 const change = {

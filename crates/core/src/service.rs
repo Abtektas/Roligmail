@@ -94,6 +94,8 @@ pub struct ThreadDetail {
     /// The view the newest message sits in; actions on the thread work
     /// there.
     pub scope: Scope,
+    /// Every view its messages sit in.
+    pub scopes: Vec<Scope>,
 }
 
 /// An app registration in Microsoft Entra ID. Neither part is a secret.
@@ -635,18 +637,27 @@ where
     pub fn get_thread(&self, thrid: u64) -> Result<ThreadDetail> {
         let messages = self.lock().thread_messages(self.acct, thrid)?;
         let first = messages.first().ok_or(CoreError::NotFound)?;
-        let newest = messages.last().ok_or(CoreError::NotFound)?;
         let st = self.lock();
-        let folder = st.message_location(self.acct, newest.gm_msgid)?;
-        let special = folder
-            .map(|(f, _)| st.folder_special_use(f))
-            .transpose()?
-            .flatten();
+        let mut scope = Scope::Mail;
+        let mut scopes = Vec::new();
+        // The newest comes last, and decides.
+        for m in &messages {
+            let folder = st.message_location(self.acct, m.gm_msgid)?;
+            let special = folder
+                .map(|(f, _)| st.folder_special_use(f))
+                .transpose()?
+                .flatten();
+            scope = scope_of(special.as_deref());
+            if !scopes.contains(&scope) {
+                scopes.push(scope);
+            }
+        }
         drop(st);
         Ok(ThreadDetail {
             thrid,
             subject: first.subject.clone(),
-            scope: scope_of(special.as_deref()),
+            scope,
+            scopes,
             messages,
         })
     }

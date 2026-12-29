@@ -67,6 +67,7 @@ beforeEach(async () => {
     thrid: '7',
     subject: 'S',
     scope: 'mail',
+    scopes: ['mail'],
     messages: [
       { ...m, msgid: '1', draft: false },
       { ...m, msgid: '2', draft: true },

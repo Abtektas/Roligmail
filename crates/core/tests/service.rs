@@ -550,7 +550,11 @@ async fn act_emits_threads_changed_at_once() {
     svc.sync_once().await.unwrap();
     assert_eq!(fake.write_calls().len(), 1);
     assert_eq!(svc.health().unwrap().pending_ops, 0);
-    assert_eq!(svc.get_thread(2).unwrap().scope, Scope::Mail);
+    let t = svc.get_thread(2).unwrap();
+    assert_eq!((t.scope, t.scopes), (Scope::Mail, vec![Scope::Mail]));
+    svc.act(2, Scope::Mail, Action::Trash).unwrap();
+    let t = svc.get_thread(2).unwrap();
+    assert_eq!((t.scope, t.scopes), (Scope::Trash, vec![Scope::Trash]));
 }
 
 #[tokio::test]

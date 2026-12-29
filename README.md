@@ -153,8 +153,6 @@ Planned features and jobs to pick up are in the roadmap, under
 - The draft of an encrypted mail is kept on this computer only, but not encrypted.
   If its draft was synced before "Encrypt" was chosen, that copy goes to the
   Trash of the mail server.
-- If the open mail is removed on another device, it stays in the reading pane while
-  the list goes on to its neighbour.
 - Microsoft 365: the Promotions tab is there but always empty, as Exchange has no
   such category. A search with a word that only Gmail knows, such as `label:` or
   `older_than:`, finds nothing.

@@ -83,7 +83,7 @@ test.each([
 });
 
 test('esc_closes_only_the_dialog', async () => {
-  vi.spyOn(api, 'getThread').mockResolvedValue({ thrid: '7', subject: 'S', scope: 'mail', messages: [] } as never);
+  vi.spyOn(api, 'getThread').mockResolvedValue({ thrid: '7', subject: 'S', scope: 'mail', scopes: ['mail'], messages: [] } as never);
   const onclose = vi.fn();
   render(ThreadView, { thrid: '7', onclose });
   render(ConfirmDialog);

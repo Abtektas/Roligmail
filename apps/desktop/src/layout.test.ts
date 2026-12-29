@@ -32,6 +32,7 @@ const withMessage = (id: string) => ({
   thrid: id,
   subject: `Opened ${id}`,
   scope: 'mail' as const,
+  scopes: ['mail' as const],
   messages: [
     { msgid: `m${id}`, from: { name: 'Writer', address: 'w@example.com', raw: '' }, to: [], cc: [], date: now, snippet: null, hasAttachments: false, unread: false, starred: false, labels: [], draft: false },
   ],
@@ -86,7 +87,7 @@ beforeEach(() => {
   });
   vi.spyOn(api, 'unreadCounts').mockResolvedValue({ primary: 0, promotions: 0, spam: 0 });
   vi.spyOn(api, 'listThreads').mockResolvedValue([1, 2, 3, 4].map(mail));
-  vi.spyOn(api, 'getThread').mockImplementation(async (id) => ({ thrid: id, subject: `Opened ${id}`, scope: 'mail', messages: [] }));
+  vi.spyOn(api, 'getThread').mockImplementation(async (id) => ({ thrid: id, subject: `Opened ${id}`, scope: 'mail', scopes: ['mail'], messages: [] }));
   vi.spyOn(api, 'listDrafts').mockResolvedValue([]);
   vi.spyOn(api, 'threadOpen').mockResolvedValue();
   vi.spyOn(api, 'takeTarget').mockResolvedValue(null);

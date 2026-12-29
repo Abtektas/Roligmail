@@ -321,6 +321,8 @@ export interface ThreadDetail {
   thrid: Id;
   subject: string;
   scope: Scope;
+  /** Every folder its messages are in. */
+  scopes: Scope[];
   /** Oldest first. */
   messages: Message[];
 }

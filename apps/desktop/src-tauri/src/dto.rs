@@ -474,6 +474,8 @@ pub struct ThreadDetailDto {
     pub thrid: MailId,
     pub subject: String,
     pub scope: ScopeName,
+    /// Every folder its messages are in.
+    pub scopes: Vec<ScopeName>,
     /// Oldest first.
     pub messages: Vec<Message>,
 }
@@ -485,6 +487,7 @@ impl ThreadDetailDto {
             thrid: InAccount::new(account, t.thrid),
             subject: t.subject,
             scope: t.scope.into(),
+            scopes: t.scopes.into_iter().map(Into::into).collect(),
             messages: t.messages.into_iter().map(message).collect(),
         }
     }
