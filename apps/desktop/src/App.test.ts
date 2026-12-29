@@ -50,7 +50,7 @@ beforeEach(() => {
     send[name] ??= cb;
     return Promise.resolve(() => {});
   });
-  vi.spyOn(api, 'accounts').mockResolvedValue([{ number: 1, email: 'u@example.com', open: true }]);
+  vi.spyOn(api, 'accounts').mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: true }]);
   vi.spyOn(api, 'unreadCounts').mockResolvedValue({ primary: 0, promotions: 0, spam: 0 });
   vi.spyOn(api, 'listThreads').mockResolvedValue([]);
   vi.spyOn(api, 'listDrafts').mockResolvedValue([]);
@@ -65,7 +65,7 @@ afterEach(() => {
 
 test('signed_out_before_the_window_listened_shows_the_banner', async () => {
   const state = vi.spyOn(api, 'health').mockResolvedValue(health({ kind: 'signed_out' }));
-  vi.spyOn(api, 'signIn').mockResolvedValue({ number: 1, email: 'u@example.com', open: true });
+  vi.spyOn(api, 'signIn').mockResolvedValue({ number: 1, email: 'u@example.com', open: true, labels: true });
   render(App);
   await flush();
   expect(screen.getByText(strings.signedOut)).toBeTruthy();
@@ -88,8 +88,8 @@ test('signed_out_before_the_window_listened_shows_the_banner', async () => {
 test('a_refused_app_password_is_asked_for_again_over_the_window', async () => {
   const state = vi.spyOn(api, 'health').mockResolvedValue(health({ kind: 'signed_out' }));
   vi.spyOn(api, 'signInWays').mockResolvedValue({ google: true, appPassword: true, microsoft: null });
-  const google = vi.spyOn(api, 'signIn').mockResolvedValue({ number: 1, email: 'u@example.com', open: true });
-  const signIn = vi.spyOn(api, 'signInAppPassword').mockResolvedValue({ number: 1, email: 'u@example.com', open: true });
+  const google = vi.spyOn(api, 'signIn').mockResolvedValue({ number: 1, email: 'u@example.com', open: true, labels: true });
+  const signIn = vi.spyOn(api, 'signInAppPassword').mockResolvedValue({ number: 1, email: 'u@example.com', open: true, labels: true });
   render(App);
   await flush();
   await fireEvent.click(screen.getByText(strings.signInAgain));
@@ -213,7 +213,7 @@ test('diagnostics_opens_from_the_tray_and_from_the_sync_line', async () => {
 
 test('diagnostics_asked_for_before_the_sign_in_opens_after_it', async () => {
   vi.mocked(api.accounts).mockResolvedValue([]);
-  vi.spyOn(api, 'signIn').mockResolvedValue({ number: 1, email: 'u@example.com', open: true });
+  vi.spyOn(api, 'signIn').mockResolvedValue({ number: 1, email: 'u@example.com', open: true, labels: true });
   vi.spyOn(api, 'health').mockResolvedValue(health(null));
   vi.spyOn(api, 'diagnostics').mockRejectedValue('not now');
   render(App);
@@ -250,8 +250,8 @@ test('before_a_quit_the_window_saves_and_then_answers', async () => {
   expect(ready).toHaveBeenCalledOnce();
 });
 
-const FIRST = { number: 1, email: 'u@example.com', open: true };
-const SECOND = { number: 2, email: 'v@example.com', open: true };
+const FIRST = { number: 1, email: 'u@example.com', open: true, labels: true };
+const SECOND = { number: 2, email: 'v@example.com', open: true, labels: true };
 const accountButton = (a: typeof FIRST) => screen.queryByRole('button', { name: strings.accounts.show(a.email) });
 /** The account that each call of a command without an id would go to. */
 const asked = () => {
@@ -336,7 +336,7 @@ test('a_notification_of_the_other_account_switches_to_it', async () => {
 test('an_added_account_is_shown_unless_the_user_left_the_sign_in', async () => {
   vi.spyOn(api, 'health').mockResolvedValue(health(null));
   vi.spyOn(api, 'signInWays').mockResolvedValue({ google: false, appPassword: false, microsoft: null });
-  const third = { number: 3, email: 'w@example.com', open: true };
+  const third = { number: 3, email: 'w@example.com', open: true, labels: true };
   let answer = (_: Account) => {};
   const signIn = vi.spyOn(api, 'signInAppPassword').mockImplementation(() => new Promise((ok) => (answer = ok)));
   vi.mocked(api.accounts).mockResolvedValue([FIRST, SECOND]);
@@ -456,7 +456,7 @@ test('a_notification_opens_its_mail_without_leaving_all_accounts', async () => {
 
 test('all_accounts_end_when_only_one_is_left', async () => {
   vi.spyOn(api, 'health').mockResolvedValue(health(null));
-  const third = { number: 3, email: 'w@example.com', open: true };
+  const third = { number: 3, email: 'w@example.com', open: true, labels: true };
   await showAll();
   accounts.set([FIRST, SECOND, third]);
   await flush();

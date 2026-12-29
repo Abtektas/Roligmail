@@ -7,6 +7,7 @@
 use super::parse;
 use super::patience::Patience;
 use crate::auth::{Credential, Login};
+use crate::gmail::labels::encode_mutf7;
 use crate::gmail::{FlagUpdate, Idle, IdleOutcome, ImapOps, SelectInfo, SpecialUse};
 use crate::store::{Flags, MessageMeta};
 use crate::{AuthError, CoreError, Result};
@@ -214,7 +215,7 @@ impl GmailSession {
 /// Error for a tagged NO or BAD. Gmail's temporary faults (and a NO on
 /// most reading commands) are not the server refusing the request, so a retry
 /// can still work; only a NO on `UID STORE`, `UID MOVE`, `UID EXPUNGE`,
-/// `APPEND` or the download of a mail without such a sign is
+/// `APPEND`, `CREATE` or the download of a mail without such a sign is
 /// [`CoreError::Rejected`].
 fn no_or_bad(verb: &str, is_no: bool, info: &str) -> CoreError {
     let up = info.to_ascii_uppercase();
@@ -238,6 +239,7 @@ fn no_or_bad(verb: &str, is_no: bool, info: &str) -> CoreError {
         "UID MOVE",
         "UID EXPUNGE",
         "APPEND",
+        "CREATE",
         "UID FETCH BODY",
     ]
     .iter()
@@ -316,10 +318,10 @@ fn uid_set(uids: &[u32]) -> String {
 }
 
 /// One label as an IMAP argument: system labels (`\Inbox`) as they are,
-/// everything else as a quoted string.
+/// everything else as a quoted string in modified UTF-7.
 fn label_arg(label: &str) -> Result<String> {
-    if label.is_empty() || !label.is_ascii() || label.contains(['\r', '\n']) {
-        return Err(CoreError::Imap("label must be non-empty ASCII".into()));
+    if label.is_empty() || label.contains(char::is_control) {
+        return Err(CoreError::Refused("not a label".into()));
     }
     let system = label
         .strip_prefix('\\')
@@ -329,7 +331,9 @@ fn label_arg(label: &str) -> Result<String> {
     } else {
         Ok(format!(
             "\"{}\"",
-            label.replace('\\', "\\\\").replace('"', "\\\"")
+            encode_mutf7(label)
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
         ))
     }
 }
@@ -491,6 +495,14 @@ impl ImapOps for GmailSession {
             .join(" ");
         let op = if add { "+X-GM-LABELS" } else { "-X-GM-LABELS" };
         self.uid_store(uids, op, &args).await
+    }
+
+    async fn create_label(&mut self, name: &str) -> Result<()> {
+        let cmd = format!("CREATE {}", label_arg(name)?);
+        match self.command("CREATE", &cmd, |_| {}).await {
+            Err(CoreError::Rejected(_)) => Ok(()),
+            done => done,
+        }
     }
 
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {
@@ -795,6 +807,20 @@ mod tests {
         );
         assert_eq!(gm_raw(r#"a"b\c"#).unwrap(), r#"X-GM-RAW "a\"b\\c""#);
         assert!(gm_raw("a\r\nb").is_err());
+    }
+
+    #[test]
+    fn labels_go_out_quoted_and_encoded() {
+        for (label, sent) in [
+            ("\\Inbox", "\\Inbox"),
+            ("Work/Two words", "\"Work/Two words\""),
+            ("Proje/Şş", "\"Proje/&AV4BXw-\""),
+            ("R&D \"x\"", "\"R&-D \\\"x\\\"\""),
+        ] {
+            assert_eq!(label_arg(label).unwrap(), sent);
+        }
+        assert!(label_arg("").is_err());
+        assert!(label_arg("a\r\nA1 DELETE x").is_err());
     }
 
     #[test]

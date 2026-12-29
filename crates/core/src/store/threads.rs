@@ -126,9 +126,14 @@ fn view_cond(view: &View, args: &mut Vec<Value>) -> String {
             args.push(Value::Text("\\Inbox".into()));
             format!("{HAS_LABEL} AND {THREAD_CATEGORY} = 'promotions'")
         }
+        // Without Spam and Trash, as in Gmail. For the `+` see below.
         View::Label(name) => {
             args.push(Value::Text(name.clone()));
-            HAS_LABEL.to_string()
+            format!(
+                "m.id IN (SELECT ml.message_id FROM message_labels ml JOIN labels l ON l.id = ml.label_id
+                           WHERE l.name = ?) AND +{}",
+                in_folder("\\All")
+            )
         }
         View::Sent => {
             args.push(Value::Text("\\Sent".into()));
@@ -146,6 +151,24 @@ fn view_cond(view: &View, args: &mut Vec<Value>) -> String {
         View::Trash => in_folder("\\Trash"),
         View::All => in_folder("\\All"),
     }
+}
+
+/// The user's labels with mail outside Spam and Trash, sorted without regard
+/// to case. The table keeps a label that Gmail no longer has; it has no mail.
+pub(super) fn labels(conn: &Connection, acct: AccountId) -> Result<Vec<String>> {
+    let sql = format!(
+        "SELECT l.name FROM labels l
+         WHERE l.account_id = ? AND substr(l.name, 1, 1) <> '\\'
+           AND EXISTS (SELECT 1 FROM message_labels ml CROSS JOIN messages m ON m.id = ml.message_id
+                       WHERE ml.label_id = l.id AND {})",
+        in_folder("\\All")
+    );
+    let mut names = conn
+        .prepare_cached(&sql)?
+        .query_map([acct], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    names.sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
+    Ok(names)
 }
 
 /// Conversations in `view` with an unread message in that view, as
@@ -173,7 +196,10 @@ pub(super) fn list(
     // The view condition applies to the messages of a thread: a thread is
     // listed when at least one of its messages matches.
     let mut args: Vec<Value> = vec![Value::Integer(acct)];
-    let matches = if matches!(view, View::Starred | View::Spam | View::Trash) {
+    let matches = if matches!(
+        view,
+        View::Label(_) | View::Starred | View::Spam | View::Trash
+    ) {
         // Few threads match: collect them first. Asking every thread in turn
         // reads the whole mailbox when there are fewer than `limit`. So does
         // the index on the account, which the `+` rules out.

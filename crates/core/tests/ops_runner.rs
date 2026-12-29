@@ -721,3 +721,39 @@ async fn a_star_gmail_refuses_goes_off_again() {
     let m = &f.store.thread_messages(f.acct, 7).unwrap()[0];
     assert!(!m.flags.contains(Flags::FLAGGED) && m.labels == [INBOX]);
 }
+
+#[tokio::test]
+async fn a_new_label_reaches_gmail_and_comes_off_again() {
+    let (mut f, mut imap, bus) = setup(&[(1, 7), (2, 7), (3, 8)]).await;
+    for on in [true, false] {
+        f.store.apply_label(f.acct, 7, "Bills", on).unwrap();
+        let r = drain(&mut imap, &mut f.store, f.acct, &bus, 0)
+            .await
+            .unwrap();
+        assert_eq!((r.done, r.failed), (1, 0));
+        for id in [1, 2] {
+            let labels = server_labels(&mut imap, SpecialUse::All, id).await;
+            assert_eq!(labels.contains(&"Bills".to_string()), on);
+        }
+    }
+    assert_eq!(
+        imap.write_calls(),
+        [
+            "CREATE Bills",
+            "STORE_LABELS All +1,2 [\"Bills\"]",
+            "STORE_LABELS All -1,2 [\"Bills\"]"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_label_gmail_refuses_goes_off_again() {
+    let (mut f, mut imap, bus) = setup(&[(1, 7)]).await;
+    imap.fail_command("STORE_LABELS", CoreError::Rejected("invalid".into()));
+    f.store.apply_label(f.acct, 7, "Bills", true).unwrap();
+    let r = drain(&mut imap, &mut f.store, f.acct, &bus, 0)
+        .await
+        .unwrap();
+    assert_eq!((r.done, r.failed), (0, 1));
+    assert_eq!(local_labels(&f, 7, 1), [INBOX]);
+}

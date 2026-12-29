@@ -174,6 +174,8 @@ fn main() {
             commands::get_thread,
             commands::act,
             commands::star,
+            commands::labels,
+            commands::set_label,
             commands::undo,
             commands::mark_read,
             commands::load_body,

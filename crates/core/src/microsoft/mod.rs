@@ -597,6 +597,10 @@ impl ImapOps for GraphSession {
         Ok(answered)
     }
 
+    async fn create_label(&mut self, _: &str) -> Result<()> {
+        Err(CoreError::Refused("Microsoft 365 has no labels".into()))
+    }
+
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {
         let change = match flags {
             Flags::SEEN => json!({ "isRead": add }),

@@ -62,7 +62,7 @@ struct Server {
     /// See [`FakeImap::lose_append_answer`].
     lose_append_answer: bool,
     /// One injected failure per write command name (`APPEND`, `MOVE`, `STORE_LABELS`,
-    /// `STORE_FLAGS`, `EXPUNGE`, `SEARCH_MSGID`).
+    /// `CREATE`, `STORE_FLAGS`, `EXPUNGE`, `SEARCH_MSGID`).
     command_failures: HashMap<String, CoreError>,
 }
 
@@ -620,6 +620,10 @@ impl ImapOps for FakeImap {
             s.pending_change = true;
         }
         Ok(answered)
+    }
+
+    async fn create_label(&mut self, name: &str) -> Result<()> {
+        self.lock().write_tick("CREATE", format!("CREATE {name}"))
     }
 
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {

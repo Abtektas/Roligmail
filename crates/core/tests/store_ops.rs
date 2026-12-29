@@ -53,6 +53,8 @@ fn kinds_round_trip() {
         OpKind::SetSeen(false),
         OpKind::SetStarred(true),
         OpKind::SetStarred(false),
+        OpKind::SetLabel(true),
+        OpKind::SetLabel(false),
     ];
     for k in kinds {
         f.store.enqueue_op_for_test(f.acct, k, 1, &[]).unwrap();
@@ -1043,4 +1045,65 @@ fn unread_filter_keeps_what_was_read_meanwhile() {
     assert_eq!(list(&f, &[]), [1]);
     // Archived mail leaves the Inbox, kept or not.
     assert_eq!(list(&f, &[5, 7]), [5, 1]);
+}
+
+#[test]
+fn a_label_goes_on_the_whole_conversation_and_undo_takes_off_only_what_was_put_on() {
+    for finished in [false, true] {
+        let mut f = fixture();
+        let metas = [
+            meta(1, 10, 100, Flags::SEEN, &[INBOX, "Work"]),
+            meta(2, 10, 200, Flags::SEEN, &[INBOX]),
+            meta(3, 11, 300, Flags::SEEN, &[INBOX]),
+        ];
+        f.store.upsert_messages(f.acct, f.all_mail, &metas).unwrap();
+        // Another case is the same label.
+        let a = f.store.apply_label(f.acct, 10, "work", true).unwrap();
+        assert_eq!((a.ops.len(), &a.threads[..]), (1, &[10][..]));
+        let op = &f.store.due_ops(f.acct, 0).unwrap()[0];
+        assert_eq!(
+            (op.kind, op.label.as_deref(), msgids(op)),
+            (OpKind::SetLabel(true), Some("Work"), vec![2])
+        );
+        assert_eq!(f.store.labels(f.acct).unwrap(), ["Work"]);
+        if finished {
+            f.store.start_op(a.ops[0]).unwrap();
+            f.store.finish_op_with_uids(f.acct, a.ops[0], &[]).unwrap();
+        }
+        f.store.undo(f.acct, &a.ops).unwrap();
+        assert!(flags_labels(&f, 1, 10).1.contains(&"Work".to_string()));
+        assert_eq!(flags_labels(&f, 2, 10).1, [INBOX]);
+        let left: Vec<_> = f
+            .store
+            .due_ops(f.acct, 0)
+            .unwrap()
+            .into_iter()
+            .map(|o| (o.kind, msgids(&o), o.label))
+            .collect();
+        let back = (OpKind::SetLabel(false), vec![2], Some("Work".to_string()));
+        assert_eq!(left, if finished { vec![back] } else { vec![] });
+    }
+}
+
+#[test]
+fn labels_of_the_user_and_their_view_leave_out_spam_and_trash() {
+    let mut f = fixture();
+    let trash = f.store.ensure_special_folder(f.acct, "\\Trash").unwrap();
+    let kept = [
+        meta(1, 10, 100, Flags::SEEN, &[INBOX, "work", "Çay"]),
+        meta(2, 11, 200, Flags::SEEN, &["Work/A", "Bills"]),
+    ];
+    f.store.upsert_messages(f.acct, f.all_mail, &kept).unwrap();
+    let gone = [meta(3, 12, 300, Flags::SEEN, &["work", "Old"])];
+    f.store.upsert_messages(f.acct, trash, &gone).unwrap();
+    assert_eq!(
+        f.store.labels(f.acct).unwrap(),
+        ["Bills", "work", "Work/A", "Çay"]
+    );
+    assert_eq!(star_rows(&f, View::Label("work".into())), [(10, false)]);
+    f.store.apply_label(f.acct, 11, "Bills", false).unwrap();
+    assert_eq!(f.store.labels(f.acct).unwrap(), ["work", "Work/A", "Çay"]);
+    for bad in ["\\Inbox", "Spam", ""] {
+        assert!(f.store.apply_label(f.acct, 11, bad, true).is_err());
+    }
 }

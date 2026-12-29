@@ -665,6 +665,27 @@ where
         Ok(())
     }
 
+    /// The user's labels that have mail, sorted. At Microsoft they are the
+    /// folders.
+    pub fn labels(&self) -> Result<Vec<String>> {
+        self.lock().labels(self.acct)
+    }
+
+    /// Whether [`MailService::set_label`] works for this account.
+    pub fn can_label(&self) -> Result<bool> {
+        Ok(provider(&self.lock())? == Provider::Google)
+    }
+
+    /// Puts a label on the conversation or takes it off; a new name makes
+    /// the label. The token undoes it.
+    pub fn set_label(&self, thrid: u64, name: &str, on: bool) -> Result<UndoToken> {
+        if !self.can_label()? {
+            return Err(CoreError::Refused("this account has no labels".into()));
+        }
+        let applied = self.lock().apply_label(self.acct, thrid, name, on)?;
+        Ok(UndoToken(self.announce(applied)))
+    }
+
     /// Takes an action back. Goes through this service's store: it
     /// remembers what finished actions did.
     pub fn undo(&self, token: UndoToken) -> Result<()> {

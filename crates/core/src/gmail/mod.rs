@@ -93,6 +93,10 @@ pub trait ImapOps {
         add: bool,
         labels: &[&str],
     ) -> impl Future<Output = Result<Vec<u32>>> + Send;
+    /// Makes a label, by its name as we store it. One that is there already
+    /// is no error, and neither is a name the server does not want: putting
+    /// the label on a message then says so.
+    fn create_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
     /// `UID STORE ±FLAGS`, without `.SILENT`. Returns the UIDs answered for.
     fn store_flags(
         &mut self,

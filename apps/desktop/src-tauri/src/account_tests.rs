@@ -204,8 +204,8 @@ fn reading_commands_answer_from_the_account_they_name() {
     assert_eq!(
         serde_json::to_value(c::accounts(w.state())).unwrap(),
         json!([
-            { "number": 1, "email": "user1@example.com", "open": true },
-            { "number": 2, "email": "user2@example.com", "open": true },
+            { "number": 1, "email": "user1@example.com", "open": true, "labels": true },
+            { "number": 2, "email": "user2@example.com", "open": true, "labels": true },
         ])
     );
 }
@@ -234,6 +234,27 @@ fn an_action_changes_only_its_account() {
             c::undo(w.state(), token).unwrap();
             assert_eq!(primary(n), [BOTH]);
             assert_eq!(primary(other(n)), [0u64; 0]);
+        }
+    }
+}
+
+#[test]
+fn a_label_goes_on_mail_of_its_account_only() {
+    let w = Window::new();
+    for n in [1, 2] {
+        let name = format!("Of {n}");
+        let token = c::set_label(w.state(), mail(n, BOTH), name.clone(), true).unwrap();
+        assert!(!token.is_empty() && token.iter().all(|op| op.account == no(n)));
+        assert_eq!(c::labels(w.state(), no(n)).unwrap(), [name.as_str()]);
+        let view = ViewName::Label(name.clone());
+        let rows = c::list_threads(w.state(), Some(no(n)), view, None, 10, None).unwrap();
+        assert_eq!(rows.len(), 1);
+        let shown = c::get_thread(w.state(), mail(n, BOTH)).unwrap();
+        assert_eq!(shown.messages[0].labels, [name]);
+        if n == 2 {
+            c::undo(w.state(), token).unwrap();
+            assert!(c::labels(w.state(), no(2)).unwrap().is_empty());
+            assert_eq!(c::labels(w.state(), no(1)).unwrap(), ["Of 1"]);
         }
     }
 }
