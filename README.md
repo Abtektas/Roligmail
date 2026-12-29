@@ -108,6 +108,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
 - Sending after a sign-in with an app password.
+- Making a large pasted picture smaller, in the built app.
 - Dropping a file on the composer, and "Sign in again" with a real account.
 - Editing a synced draft on a phone.
 - An Apple Shortcut as a command.
