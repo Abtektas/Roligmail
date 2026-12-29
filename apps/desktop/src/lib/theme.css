@@ -1,24 +1,24 @@
-/* Design tokens (docs/ui-translate-plan.md, phase 1). System font, one blue
-   accent, no purple, no gradients. The theme is the window's own: Rust sets
+/* Design tokens (docs/ui-translate-plan.md, phase 1). System font, one
+   blue-violet accent, no gradients. The theme is the window's own: Rust sets
    it (settings.json), so mail frames follow it too. */
 :root {
   --bg: #ffffff;
-  --side: #eceff3;
-  --list: #f8f9fb;
-  --ink: #17202b;
-  --ink2: #435060;
-  --mute: #56626f;
-  --line: #dfe4ea;
-  --hover: #e6eaef;
-  --sel: #d9e6fb;
-  --acc: #0b5fcc;
+  --side: #eeedf5;
+  --list: #f9f8fc;
+  --ink: #1c1a2b;
+  --ink2: #494660;
+  --mute: #5d5a72;
+  --line: #e3e1ec;
+  --hover: #e8e6f1;
+  --sel: #e3defb;
+  --acc: #5b43d6;
   --onacc: #ffffff;
-  --accbg: #d9e6fb;
-  --accink: #0a4fb0;
+  --accbg: #e3defb;
+  --accink: #4a34b8;
   --hit: #ffe9a3;
-  --hitink: #17202b;
-  --card: #f3f5f8;
-  --field: #e1e6ec;
+  --hitink: #1c1a2b;
+  --card: #f5f4fa;
+  --field: #e5e3ee;
   --warn: #b3261e;
   --warnbg: #fdecea;
   --star: #bd6f00;
@@ -30,23 +30,23 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1e242b;
-    --side: #12161b;
-    --list: #181d23;
-    --ink: #edf1f5;
-    --ink2: #c2cad3;
-    --mute: #9ca8b4;
-    --line: #2b323a;
-    --hover: #28303a;
-    --sel: #243a5c;
-    --acc: #5aa2ff;
-    --onacc: #0b1420;
-    --accbg: #243a5c;
-    --accink: #b5d2ff;
+    --bg: #211f2b;
+    --side: #141219;
+    --list: #1a1822;
+    --ink: #f0eff6;
+    --ink2: #c8c5d6;
+    --mute: #a29eb5;
+    --line: #302d3d;
+    --hover: #2c2938;
+    --sel: #3a3166;
+    --acc: #a08fff;
+    --onacc: #120d24;
+    --accbg: #3a3166;
+    --accink: #cfc6ff;
     --hit: #6b5412;
     --hitink: #fff4cc;
-    --card: #262d35;
-    --field: #2a313a;
+    --card: #292635;
+    --field: #2e2b3a;
     --warn: #ff8a80;
     --warnbg: #3a2020;
     --star: #f5c451;

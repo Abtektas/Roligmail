@@ -112,6 +112,7 @@ reading-width = 820
 
 A colour is always `#` and six hex digits. Names, web addresses and CSS are not
 accepted. Leave out what you do not want to change.
+The two `acc` values above are the blue that Roligmail had up to version 0.2.0.
 
 | Colours | Used for |
 |---|---|
