@@ -479,6 +479,8 @@ export const strings = {
   noResultsAnywhere: 'No matches.',
   searchLeavesOut: 'Spam and Trash are left out. Add in:anywhere to search them too.',
   serverFailed: `The search on the mail server failed. Showing results from ${here}.`,
+  unknownWord: (word: string) => `Microsoft 365 cannot search for “${word}:”. Leave it out to search there.`,
+  unknownWordFor: (word: string, names: string) => `Microsoft 365 cannot search for “${word}:”, so ${names} was not searched for it.`,
   serverFailedFor: (names: string) =>
     `The search on the mail server failed for ${names}. Showing results from ${here} for it.`,
   plainText: 'Plain text',

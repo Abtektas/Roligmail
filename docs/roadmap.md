@@ -43,11 +43,6 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 - Windows, and mail servers other than Gmail and Microsoft 365.
 - The window in other languages. Most of its texts are in `apps/desktop/src/lib/strings.ts`; those of the menus and notifications are in `apps/desktop/src-tauri/src`.
 
-### Small jobs to start with
-
-- Hide the Promotions tab for a Microsoft 365 account: `apps/desktop/src/lib/ThreadList.svelte`.
-- Say so when a search uses a word that Exchange does not know, instead of showing no hits: `kql()` in `crates/core/src/microsoft/mod.rs`.
-
 ## Rules for the public repository
 
 - All docs in English.

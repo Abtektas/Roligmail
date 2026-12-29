@@ -14,6 +14,8 @@ export interface SearchState {
   serverPending: boolean;
   /** The accounts whose server gave no answer. */
   serverFailed: AccountNo[];
+  /** The accounts whose server does not know this operator, such as `label`. */
+  unknown: { word: string; accounts: AccountNo[] } | null;
 }
 
 const LIMIT = 50;
@@ -59,6 +61,7 @@ export function run(q: string, api: SearchApi, accounts: AccountNo[], onUpdate: 
     localPending: true,
     serverPending: false,
     serverFailed: [],
+    unknown: null,
   };
   const emit = () => live() && onUpdate({ ...state });
 
@@ -75,7 +78,11 @@ export function run(q: string, api: SearchApi, accounts: AccountNo[], onUpdate: 
             const other = state.server;
             state.server = other.length ? [...other, ...hits].sort((a, b) => b.date - a.date) : hits;
           },
-          () => (state.serverFailed = [...state.serverFailed, account]),
+          (e) => {
+            const word = /^unknown-word:(.+)$/.exec(String(e))?.[1];
+            if (word) state.unknown = { word, accounts: [...(state.unknown?.accounts ?? []), account] };
+            else state.serverFailed = [...state.serverFailed, account];
+          },
         )
         .finally(() => {
           state.serverPending = --waiting > 0;

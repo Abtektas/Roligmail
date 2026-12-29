@@ -846,13 +846,9 @@ async fn the_server_searches_and_slows_us_down() {
     e.sync().await;
     let hits = e.svc.search_server("invoice", 10, &[]).await.unwrap();
     assert_eq!(hits.len(), 1);
-    assert!(
-        e.svc
-            .search_server("label:x", 10, &[])
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    // The window looks for this text.
+    let unknown = e.svc.search_server("label:x", 10, &[]).await;
+    assert_eq!(unknown.unwrap_err().to_string(), "unknown-word:label");
 }
 
 #[tokio::test]

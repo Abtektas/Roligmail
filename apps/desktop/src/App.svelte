@@ -52,6 +52,8 @@
   let all = $state(false);
   const shown = $derived(all ? $openAccounts : account ? [account] : []);
   const shownNumbers = $derived(shown.map((a) => a.number));
+  /** Exchange sorts out no promotions. */
+  const tabs = $derived(shown.some((a) => a.labels));
   const shows = (number: AccountNo) => shownNumbers.includes(number);
   /** Changes when the window goes on to other mail. */
   const place = $derived(all ? 'all' : account?.number);
@@ -200,7 +202,7 @@
       })),
       { id: 'new', title: strings.newMail, run: () => openComposer(emptyDraft()) },
       { id: 'sync', title: strings.diag.syncNow, run: () => void Promise.all(shownNumbers.map(api.syncNow)).catch(() => show('diagnostics')) },
-      ...(['primary', 'promotions', 'starred'] as const).map(folder),
+      ...(['primary', ...(tabs ? (['promotions'] as const) : []), 'starred'] as const).map(folder),
       go('drafts', strings.drafts, () => show('drafts')),
       ...(['sent', 'all', 'spam', 'trash'] as const).map(folder),
       ...labelItems(),
@@ -424,6 +426,7 @@
                   follow={split}
                   openId={open?.thrid ?? null}
                   {names}
+                  {tabs}
                   onview={(v) => {
                     view = v;
                     if (split) open = null;

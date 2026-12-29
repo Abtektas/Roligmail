@@ -65,6 +65,9 @@ pub enum CoreError {
     /// remote content in spam.
     #[error("refused: {0}")]
     Refused(String),
+    /// The mail server cannot search for this operator, such as `label`.
+    #[error("unknown-word:{0}")]
+    UnknownWord(String),
     /// Another process is syncing this data dir.
     #[error("another process is syncing this mailbox")]
     SyncBusy,
@@ -107,6 +110,7 @@ impl CoreError {
             Self::Rejected(_) => "rejected".into(),
             Self::NotFound => "not_found".into(),
             Self::Refused(_) => "refused".into(),
+            Self::UnknownWord(_) => "unknown_word".into(),
             Self::SyncBusy => "sync_busy".into(),
             Self::Translate => "translate".into(),
             Self::Summarize => "summarize".into(),

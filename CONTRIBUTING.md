@@ -7,8 +7,7 @@ Report security vulnerabilities privately, as described in
 
 ## What to work on
 
-- [Open work](docs/roadmap.md#open-work): what is being built, planned and wanted,
-  and small jobs to start with.
+- [Open work](docs/roadmap.md#open-work): what is planned and wanted.
 - [Status](README.md#status): what is not tested, what is missing and the known
   problems. Trying something on the "Not tested" list and reporting the result
   helps too.

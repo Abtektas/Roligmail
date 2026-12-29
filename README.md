@@ -153,9 +153,8 @@ Planned features and jobs to pick up are in the roadmap, under
 - The draft of an encrypted mail is kept on this computer only, but not encrypted.
   If its draft was synced before "Encrypt" was chosen, that copy goes to the
   Trash of the mail server.
-- Microsoft 365: the Promotions tab is there but always empty, as Exchange has no
-  such category. A search with a word that only Gmail knows, such as `label:` or
-  `older_than:`, finds nothing.
+- Microsoft 365: the mail server cannot search for words that only Gmail knows, such
+  as `label:` or `older_than:`. The window says so.
 - Mail texts are downloaded in the background up to 2 GB a day for each account, so
   a larger mailbox needs more than one day until all of it can be searched here.
 - If Roligmail is also in the macOS list of apps to open at login, for example

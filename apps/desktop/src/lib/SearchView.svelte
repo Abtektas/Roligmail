@@ -129,7 +129,7 @@
       {@render row(h, i)}
     {/each}
     {#if !result.localPending && result.local.length === 0 && !result.serverPending && result.server.length === 0}
-      <p class="quiet">{result.serverFailed.length ? strings.noResults : strings.noResultsAnywhere}</p>
+      <p class="quiet">{result.serverFailed.length || result.unknown ? strings.noResults : strings.noResultsAnywhere}</p>
       {#if !/\bin:/i.test(query)}<p class="quiet">{strings.searchLeavesOut}</p>{/if}
     {/if}
     {#if result.server.length || result.serverPending}
@@ -140,6 +140,10 @@
     {/each}
     {#if result.serverPending}
       <p class="quiet">{strings.searchingGmail}</p>
+    {/if}
+    {#if result.unknown}
+      {const { word, accounts: of } = $derived(result.unknown)}
+      <p class="quiet">{names ? strings.unknownWordFor(word, of.map((a) => names[a]).join(', ')) : strings.unknownWord(word)}</p>
     {/if}
     {#if result.serverFailed.length && all.length > 0}
       <p class="quiet">

@@ -476,7 +476,7 @@ describe('labels', () => {
     expect(setLabel()).toHaveBeenLastCalledWith('1', 'Bills', true);
   });
 
-  test('folders_of_microsoft_show_but_cannot_be_set', async () => {
+  test('microsoft_has_folders_that_cannot_be_set_and_no_promotions', async () => {
     vi.mocked(api.accounts).mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
     render(App);
     await flush();
@@ -485,5 +485,7 @@ describe('labels', () => {
     expect(within(screen.getByRole('list', { name: text.title })).getByText('Work')).toBeTruthy();
     expect(screen.queryByRole('button', { name: text.set })).toBeNull();
     expect(screen.queryByRole('button', { name: text.remove('Work') })).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('button', { name: strings.onlyUnread })).toBeTruthy();
   });
 });
