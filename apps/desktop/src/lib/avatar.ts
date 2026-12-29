@@ -1,5 +1,5 @@
-/** Calm tints; dark text is readable on each of them in both themes. */
-const TINTS = ['#a9cdf2', '#bfe0c8', '#f2d2a2', '#c9d3df', '#f0bfb5', '#d8d3b0'];
+/** Calm tints of the palette; dark text is readable on each of them in both themes. */
+const TINTS = ['#abbdf9', '#d4cafe', '#e9c2ec', '#a9d8ea', '#f3c3d3', '#cbcdff'];
 
 /** Up to two initials of a name or an address; `?` when it has no letter or digit. */
 export function initials(name: string): string {

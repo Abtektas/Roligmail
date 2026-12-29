@@ -202,6 +202,9 @@
     background: var(--sel);
     font-weight: 600;
   }
+  .item[aria-current='page'] .icon {
+    color: var(--acc2);
+  }
   .label {
     flex: 1;
     overflow: hidden;
@@ -235,7 +238,7 @@
     height: 7px;
     margin: 0 5px;
     border-radius: 50%;
-    background: var(--acc);
+    background: var(--acc2);
   }
   .health.off .dot {
     background: var(--mute);

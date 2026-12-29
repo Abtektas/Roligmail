@@ -523,7 +523,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--acc);
+    background: var(--acc2);
   }
   .clip {
     flex: none;
