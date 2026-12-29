@@ -176,6 +176,7 @@
   }
   .open.sel {
     background: var(--sel);
+    box-shadow: inset 4px 0 var(--acc2);
   }
   .text {
     flex: 1;

@@ -462,6 +462,21 @@
   }
   .row.sel .open {
     background: var(--sel);
+    box-shadow: inset 4px 0 var(--acc2);
+  }
+  /* A line under each mail, so that one ends where the next begins. */
+  .row::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: 1px;
+    background: var(--line);
+    pointer-events: none;
+  }
+  .row.sel::after {
+    display: none;
   }
   .text {
     flex: 1;

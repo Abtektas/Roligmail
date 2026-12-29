@@ -1,30 +1,30 @@
 /* Design tokens (docs/ui-translate-plan.md, phase 1). System font, no
-   gradients. Blue selects, violet acts, lilac (acc2, accbg) marks what is new
-   or made by the app. The hues follow Radix indigo, violet and plum. The theme
-   is the window's own: Rust sets it (settings.json), so mail frames follow it
-   too. */
+   gradients. Blue acts, lilac selects, violet (acc2) marks what is new, cyan
+   (accbg) what the app made. The hues follow Tokyo Night. Sidebar, list and
+   mail are three clear steps apart, with a line between them. The theme is the
+   window's own: Rust sets it (settings.json), so mail frames follow it too. */
 :root {
   --bg: #ffffff;
-  --side: #f0f1fe;
-  --list: #fbfaff;
-  --ink: #211f35;
-  --ink2: #49465f;
-  --mute: #5f5c76;
-  --line: #e4e2f0;
-  --hover: #ebebfb;
-  --sel: #dbe5ff;
-  --acc: #6550b9;
+  --side: #cfd0e8;
+  --list: #e9e9f5;
+  --ink: #161a35;
+  --ink2: #323859;
+  --mute: #474d70;
+  --line: #b4b6d6;
+  --hover: #dadaee;
+  --sel: #cdbdf8;
+  --acc: #2a55c4;
   --onacc: #ffffff;
-  --acc2: #ab4aba;
-  --accbg: #f9e5f9;
-  --accink: #953ea3;
+  --acc2: #7a35d1;
+  --accbg: #cfe8f7;
+  --accink: #0a5272;
   --hit: #ffe9a3;
-  --hitink: #211f35;
-  --card: #f6f4fe;
-  --field: #e4e5f8;
-  --warn: #b3261e;
+  --hitink: #161a35;
+  --card: #efeef9;
+  --field: #d6d6ea;
+  --warn: #a31c15;
   --warnbg: #fdecea;
-  --star: #bd6f00;
+  --star: #9a5200;
   /* Widest the mail list and a mail get. */
   --list-width: 380px;
   --reading-width: 760px;
@@ -33,24 +33,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1d1c2b;
-    --side: #13131e;
-    --list: #181726;
-    --ink: #eeeef6;
-    --ink2: #c9c7da;
-    --mute: #a5a2ba;
-    --line: #2f2e42;
-    --hover: #29283c;
-    --sel: #253974;
-    --acc: #baa7ff;
-    --onacc: #14121f;
-    --acc2: #e796f3;
-    --accbg: #451d47;
-    --accink: #f0bff6;
+    --bg: #2a2d42;
+    --side: #0e0e15;
+    --list: #191a26;
+    --ink: #eef0ff;
+    --ink2: #cfd6f7;
+    --mute: #b0b8dc;
+    --line: #474c6e;
+    --hover: #262940;
+    --sel: #513f86;
+    --acc: #7aa2f7;
+    --onacc: #11121b;
+    --acc2: #c9adff;
+    --accbg: #174a63;
+    --accink: #9adcff;
     --hit: #6b5412;
     --hitink: #fff4cc;
-    --card: #262538;
-    --field: #2c2b40;
+    --card: #343852;
+    --field: #363a56;
     --warn: #ff8a80;
     --warnbg: #3a2020;
     --star: #f5c451;
