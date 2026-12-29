@@ -10,8 +10,9 @@
   import Attachments from './Attachments.svelte';
   import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
+  import FolderPicker from './FolderPicker.svelte';
   import LabelPicker from './LabelPicker.svelte';
-  import { canLabel, setLabel } from './labels';
+  import { canLabel, canMove, setLabel } from './labels';
   import LinkDialog from './LinkDialog.svelte';
   import ReplyBox from './ReplyBox.svelte';
   import SecurityBar from './SecurityBar.svelte';
@@ -116,6 +117,7 @@
       ...answers,
       ...(shown && stars ? [starItem(shown)] : []),
       ...(labelled ? [item('label', strings.labels.set, () => (labelling = true))] : []),
+      ...(movable ? [item('move', strings.folders.move, () => (moving = true))] : []),
       ...toolbarActions(scope ?? thread.scope).map((a) => item(a, strings.actionTips[a], () => void act(a))),
     ];
   }
@@ -153,6 +155,7 @@
     offers = {};
     confirmLink = null;
     labelling = false;
+    moving = false;
     left = false;
     untrack(() => scroller && (scroller.scrollTop = 0));
     api.getThread(id).then((t) => {
@@ -226,6 +229,8 @@
   /** Nor a label. */
   const labelled = $derived(stars && canLabel(thrid));
   let labelling = $state(false);
+  const movable = $derived(stars && canMove(thrid));
+  let moving = $state(false);
   /** It is gone, but a reply is open. */
   let left = $state(false);
 
@@ -281,6 +286,12 @@
           <span class="label">{strings.actionTips[a]}</span>
         </button>
       {/each}
+      {#if movable}
+        <button class="tool" title={strings.folders.move} aria-label={strings.folders.move} onclick={() => (moving = true)}>
+          <Icon name="folder" />
+          <span class="label">{strings.folders.move}</span>
+        </button>
+      {/if}
       {#if labelled}
         <button class="tool" title={strings.labels.set} aria-label={strings.labels.set} onclick={() => (labelling = true)}>
           <Icon name="label" />
@@ -455,6 +466,10 @@
 
 {#if confirmLink}
   <LinkDialog target={confirmLink} onanswer={answerLink} />
+{/if}
+
+{#if moving}
+  <FolderPicker {thrid} subject={thread?.subject || strings.noSubject} onmoved={(id) => id === thrid && onclose()} onclose={() => (moving = false)} />
 {/if}
 
 {#if labelling}

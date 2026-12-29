@@ -47,6 +47,10 @@ pub enum OpKind {
     SetStarred(bool),
     /// Adds or removes the label that the op names.
     SetLabel(bool),
+    /// To the folder that the op names, or in an exact op back to the folder
+    /// where each message was. Only at Microsoft 365, where a folder shows as a
+    /// label.
+    Move,
 }
 
 impl OpKind {
@@ -65,6 +69,7 @@ impl OpKind {
             OpKind::SetStarred(false) => "unstar",
             OpKind::SetLabel(true) => "label",
             OpKind::SetLabel(false) => "unlabel",
+            OpKind::Move => "move",
         }
     }
 
@@ -83,6 +88,7 @@ impl OpKind {
             "unstar" => OpKind::SetStarred(false),
             "label" => OpKind::SetLabel(true),
             "unlabel" => OpKind::SetLabel(false),
+            "move" => OpKind::Move,
             other => return Err(CoreError::Parse(format!("unknown op kind {other:?}"))),
         })
     }
@@ -148,7 +154,7 @@ pub struct Op {
     /// `\Inbox` in the labels only where it belongs). `messages` stays the
     /// state to revert to on failure. Empty for other ops.
     pub targets: Vec<Prior>,
-    /// For [`OpKind::SetLabel`]: the label.
+    /// For [`OpKind::SetLabel`] and [`OpKind::Move`]: the label.
     pub label: Option<String>,
 }
 
@@ -483,8 +489,21 @@ fn inverse(kind: OpKind) -> Option<OpKind> {
         OpKind::SetSeen(b) => OpKind::SetSeen(!b),
         OpKind::SetStarred(b) => OpKind::SetStarred(!b),
         OpKind::SetLabel(b) => OpKind::SetLabel(!b),
+        // Exact, so each message goes back to where it was.
+        OpKind::Move => OpKind::Move,
         OpKind::DeleteForever => return None,
     })
+}
+
+/// Whether the label stands for the folder of a message at Microsoft 365.
+fn is_place(label: &str) -> bool {
+    !label.starts_with('\\') || matches!(label, "\\Inbox" | "\\Sent")
+}
+
+/// The label of the folder that a message is in at Microsoft 365; empty for the
+/// archive, which has none.
+pub(crate) fn place_of(labels: &[String]) -> &str {
+    labels.iter().find(|l| is_place(l)).map_or("", |l| l)
 }
 
 /// A message row picked for an action.
@@ -707,6 +726,18 @@ fn apply_local(
                     remove_label(tx, acct, row, name)?;
                 }
             }
+            OpKind::Move => {
+                let to = match original {
+                    Some(o) => place_of(&o.labels),
+                    None => label.ok_or(CoreError::NotFound)?,
+                };
+                let mut labels = labels_of(tx, row)?;
+                labels.retain(|l| !is_place(l));
+                if !to.is_empty() {
+                    labels.push(to.to_owned());
+                }
+                set_labels(tx, acct, row, &labels)?;
+            }
         }
     }
     Ok(())
@@ -827,6 +858,28 @@ impl Store {
         picked.retain(|p| p.prior.labels.contains(&label) != on);
         let kind = OpKind::SetLabel(on);
         let applied = queue_local(&tx, acct, kind, thrid, &picked, None, Some(&label))?;
+        tx.commit()?;
+        self.remember(applied.1);
+        Ok(applied.0)
+    }
+
+    /// Moves the conversation to a folder of Microsoft 365: `\Inbox`, or the
+    /// name of its label. What the user sent stays in Sent Items, unless there
+    /// is nothing else.
+    pub fn apply_move(&mut self, acct: AccountId, thrid: u64, to: &str) -> Result<Applied> {
+        if to != "\\Inbox" && (to.is_empty() || to.starts_with('\\')) {
+            return Err(CoreError::Refused("not a folder".into()));
+        }
+        let tx = write_tx(&mut self.conn)?;
+        let folder = special_folder(&tx, acct, Scope::Mail.special_use())?;
+        let mut picked = pick_in_folder(&tx, acct, thrid, folder)?;
+        let has = |p: &Picked, label: &str| p.prior.labels.iter().any(|l| l == label);
+        picked.retain(|p| !has(p, "\\Draft"));
+        if picked.iter().any(|p| !has(p, "\\Sent")) {
+            picked.retain(|p| !has(p, "\\Sent"));
+        }
+        picked.retain(|p| place_of(&p.prior.labels) != to);
+        let applied = queue_local(&tx, acct, OpKind::Move, thrid, &picked, None, Some(to))?;
         tx.commit()?;
         self.remember(applied.1);
         Ok(applied.0)

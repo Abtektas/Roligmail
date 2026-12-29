@@ -607,6 +607,33 @@ impl ImapOps for GraphSession {
         Err(CoreError::Refused("Microsoft 365 has no labels".into()))
     }
 
+    async fn folder_names(&mut self) -> Result<Vec<String>> {
+        let names = self.mailbox.mirror().folder_labels()?;
+        Ok(names.into_iter().map(|(_, name)| name).collect())
+    }
+
+    async fn move_to_folder(&mut self, uids: &[u32], folder: &str) -> Result<Vec<u32>> {
+        let _round = self.mailbox.round.lock().await;
+        let to = match folder {
+            "" => self.mailbox.archive().await?,
+            "\\Inbox" => self.mailbox.known("inbox")?,
+            "\\Sent" => self.mailbox.known("sentitems")?,
+            name => {
+                let all = self.mailbox.mirror().folder_labels()?;
+                let found = all.into_iter().find(|(_, label)| label == name);
+                let gone = || CoreError::Rejected("there is no such folder".into());
+                found.ok_or_else(gone)?.0
+            }
+        };
+        let mut answered = Vec::new();
+        for (uid, item) in self.items(uids)? {
+            if item.folder == to || self.mailbox.move_to(&item, &to).await? {
+                answered.push(uid);
+            }
+        }
+        Ok(answered)
+    }
+
     async fn rename_label(&mut self, _: &str, _: &str) -> Result<()> {
         Err(CoreError::Refused("Microsoft 365 has no labels".into()))
     }

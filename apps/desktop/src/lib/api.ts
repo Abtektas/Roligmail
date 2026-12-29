@@ -561,6 +561,10 @@ export const api = {
   act: (thrid: Id, scope: Scope, action: ActionName) => invoke<Id[]>('act', { thrid, scope, action }),
   /** The user's labels that have mail, sorted. */
   labels: (account: AccountNo = shown) => invoke<string[]>('labels', { account }),
+  /** Where mail of a Microsoft account can go, besides the Inbox. */
+  folders: (account: AccountNo) => invoke<string[]>('folders', { account }),
+  /** `\\Inbox` or one of `folders`. Returns the token for `undo`. */
+  moveToFolder: (thrid: Id, folder: string) => invoke<Id[]>('move_to_folder', { thrid, folder }),
   /** Also the labels below it. Returns the name as it is now. */
   renameLabel: (account: AccountNo, from: string, to: string) => invoke<string>('rename_label', { account, from, to }),
   /** Its mail stays. */

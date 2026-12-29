@@ -19,8 +19,8 @@ so reading, searching and moving between messages never waits on the network.
 - Inbox (Primary and Promotions), Starred, Sent, All Mail, Spam and Trash
   views. The Inbox can show only unread mail.
 - Gmail's labels: a view for each, and putting them on a conversation, taking them
-  off and creating new ones, with undo, and renaming and deleting them. The folders of Microsoft 365 are listed in
-  the same place, but mail cannot be moved to them yet.
+  off and creating new ones, with undo, and renaming and deleting them. The folders
+  of Microsoft 365 are listed in the same place, and mail can be moved to them.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
 - Warning when a link's text and target differ.
@@ -107,6 +107,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - Sending at a chosen time, with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
+- Moving mail to a folder of Microsoft 365, with a real account.
 - Mails and drafts of more than 3 MB at Microsoft 365, whose large attachments
   go up one by one, with a real account.
 - Sending after a sign-in with an app password.
@@ -127,8 +128,8 @@ Planned features and jobs to pick up are in the roadmap, under
   for Macs with an Intel chip.
 - Microsoft 365: signed or encrypted mails of more than 3 MB, with their
   attachments, do not go out. New mail is looked for every 20 seconds. Shared
-  mailboxes, and an app registration that every organisation can use. Moving mail
-  to a folder of one's own.
+  mailboxes, and an app registration that every organisation can use. Making,
+  renaming and deleting folders.
 - S/MIME: cards with elliptic-curve keys, certificates from a company directory,
   a check whether a certificate was revoked, smart cards on macOS, and search in
   encrypted mail. What was decrypted stays in memory only, so the card is needed

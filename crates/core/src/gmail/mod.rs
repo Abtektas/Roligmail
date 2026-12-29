@@ -101,6 +101,17 @@ pub trait ImapOps {
     fn rename_label(&mut self, from: &str, to: &str) -> impl Future<Output = Result<()>> + Send;
     /// Deletes a label. Its mail stays, and so do the labels below it.
     fn delete_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
+    /// The folders of the user, by the names of their labels. Only Microsoft 365
+    /// has them.
+    fn folder_names(&mut self) -> impl Future<Output = Result<Vec<String>>> + Send;
+    /// Puts messages in the folder with this label: `\Inbox`, `\Sent`, one of
+    /// [`ImapOps::folder_names`], or the archive if it is empty. Returns the UIDs
+    /// that are there now.
+    fn move_to_folder(
+        &mut self,
+        uids: &[u32],
+        folder: &str,
+    ) -> impl Future<Output = Result<Vec<u32>>> + Send;
     /// `UID STORE ±FLAGS`, without `.SILENT`. Returns the UIDs answered for.
     fn store_flags(
         &mut self,

@@ -703,6 +703,25 @@ where
         Ok(UndoToken(self.announce(applied)))
     }
 
+    /// The folders of a Microsoft 365 account that mail can be moved to, also
+    /// those without mail, by the names of their labels.
+    pub async fn folders(&self) -> Result<Vec<String>> {
+        if self.can_label()? {
+            return Err(CoreError::Refused("this account has no folders".into()));
+        }
+        self.with_conn(async |conn| conn.folder_names().await).await
+    }
+
+    /// Moves the conversation to one of [`MailService::folders`], or with
+    /// `\Inbox` to the Inbox. The token undoes it.
+    pub fn move_to_folder(&self, thrid: u64, folder: &str) -> Result<UndoToken> {
+        if self.can_label()? {
+            return Err(CoreError::Refused("this account has no folders".into()));
+        }
+        let applied = self.lock().apply_move(self.acct, thrid, folder)?;
+        Ok(UndoToken(self.announce(applied)))
+    }
+
     /// Gives a label and those below it another name, at Gmail and here. Needs
     /// a connection. Returns the name as it is now.
     pub async fn rename_label(&self, from: &str, to: &str) -> Result<String> {
