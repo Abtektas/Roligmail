@@ -34,6 +34,8 @@ test('settings_and_diagnostics_can_be_for_an_account_the_window_does_not_show', 
     ['sync_now', () => api.syncNow(2)],
     ['allowed_senders', () => api.allowedSenders(2)],
     ['forget_sender', () => api.forgetSender(2, 'a@x.no')],
+    ['add_send_as', () => api.addSendAs(2, 'a@x.no')],
+    ['remove_send_as', () => api.removeSendAs(2, 'a@x.no')],
     ['storage', () => api.storage(2)],
     ['clear_kept', () => api.clearKept(2, 'images')],
   ];

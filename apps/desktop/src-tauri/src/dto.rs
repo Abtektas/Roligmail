@@ -35,6 +35,7 @@ pub fn bare<T>(account: AccountNo, ids: Vec<InAccount<T>>) -> Result<Vec<T>, Str
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct Account {
     pub number: AccountNo,
     pub email: String,
@@ -44,6 +45,8 @@ pub struct Account {
     /// At Gmail: the user can put labels on its mail, and it has promotions
     /// apart.
     pub labels: bool,
+    /// Other addresses the user sends from.
+    pub send_as: Vec<String>,
 }
 
 /// What removing an account would lose; see [`roligmail_core::accounts::Unsent`].

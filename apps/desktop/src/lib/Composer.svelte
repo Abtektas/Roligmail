@@ -96,12 +96,20 @@
   const problem = $derived(validate(d));
   /** The window can show another account than the one that sends this. */
   const from = $derived(d.from ?? ($accounts.length > 1 ? emailOf($accounts, d.account) : null));
-  /** Who can send this instead. An answer belongs to the account that got the mail. */
+  /** An answer belongs to the account that got the mail. */
+  const movable = $derived(!inline && !!onreload && d.kind === 'new' && !d.inReplyTo);
+  /** Who can send this: the address of an account (`from: null`) or another address of it. */
   const senders = $derived(
-    !inline && onreload && d.kind === 'new' && !d.inReplyTo && $openAccounts.some((a) => a.number !== d.account)
-      ? $accounts.filter((a) => a.open || a.number === d.account)
-      : [],
+    $accounts
+      .filter((a) => a.number === d.account || (movable && a.open))
+      .flatMap((a) => {
+        const others = a.sendAs ?? [];
+        // A draft from Gmail can have an address that is not known here.
+        const unknown = a.number === d.account && d.from !== null && !others.includes(d.from) ? [d.from] : [];
+        return [null, ...others, ...unknown].map((address) => ({ account: a.number, from: address, label: address ?? a.email }));
+      }),
   );
+  const same = (s: { account: AccountNo; from: string | null }) => s.account === d.account && s.from === d.from;
   /** On its way to another account: nothing may be typed or dropped meanwhile. */
   let moving = $state(false);
   /** Pictures in the text are not listed as files. */
@@ -366,8 +374,9 @@
   }
 
   /** Gives the mail to another account, and shows it again as it is there. */
-  async function sendFrom(account: AccountNo) {
-    if (busy || account === d.account) return;
+  async function sendFrom({ account, from }: { account: AccountNo; from: string | null }) {
+    if (busy) return;
+    if (account === d.account) return patch({ from });
     busy = moving = true;
     error = null;
     try {
@@ -377,8 +386,10 @@
       // Its row is gone: only the window has the text.
       if (session.draft.id === null && session.draft.removed) await session.save();
       const { id, rev } = session.draft;
-      const moved = id === null ? { ...session.draft, account, from: null } : await api.moveDraft(id, rev, account);
+      let moved = id === null ? { ...session.draft, account, from } : await api.moveDraft(id, rev, account);
       done = true;
+      // Saved here: the new panel takes what it gets for what is stored.
+      if (moved.from !== from) moved = await api.saveDraft({ ...moved, from });
       // Replaced meanwhile: the mail is in Drafts.
       if (!closed) onreload?.(moved);
     } catch (e) {
@@ -457,21 +468,21 @@
   </header>
 
   <div class="fields">
-    {#if senders.length}
+    {#if senders.length > 1}
       <label class="sender">
         {strings.from}
         <select
-          value={d.account}
+          value={senders.findIndex(same)}
           disabled={busy}
           onchange={(e) => {
-            const to = Number(e.currentTarget.value);
+            const to = senders[Number(e.currentTarget.value)];
             // The old one shows until the mail has moved.
-            e.currentTarget.value = String(d.account);
+            e.currentTarget.value = String(senders.findIndex(same));
             void sendFrom(to);
           }}
         >
-          {#each senders as a (a.number)}
-            <option value={a.number}>{a.number === d.account ? (d.from ?? a.email) : a.email}</option>
+          {#each senders as s, i (`${s.account} ${s.from}`)}
+            <option value={i}>{s.label}</option>
           {/each}
         </select>
       </label>

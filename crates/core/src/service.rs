@@ -10,8 +10,8 @@ use crate::ai::Maker;
 use crate::auth::{AppPassword, KeychainStore, Login, OAuthClient, Provider, TokenManager};
 use crate::blobs::{BlobHash, BlobStore};
 use crate::compose::import;
-use crate::compose::mime::{ComposeError, MAX_SEND_BYTES, build, random_hex};
-use crate::compose::prefill::{self, Original};
+use crate::compose::mime::{ComposeError, MAX_SEND_BYTES, build, parse_address, random_hex};
+use crate::compose::prefill::{self, Original, addr_key, mailbox_key};
 use crate::compose::{AttachmentRef, Draft, DraftId, DraftKind, DraftSync, SavedDraft, mail_text};
 use crate::events::{CoreEvent, EventBus, SyncHealth};
 use crate::gmail::{GmailSession, Idle, ImapOps, SpecialUse, trusted_sender};
@@ -48,6 +48,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast};
 
+/// Other addresses the user sends from, as a JSON list.
+const SEND_AS_KEY: &str = "send_as";
 const CLIENT_SECRET_KEY: &str = "client_secret_path";
 /// How the account signs in: [`APP_PASSWORD`], [`MICROSOFT`], else with Google.
 const SIGN_IN_KEY: &str = "sign_in";
@@ -1072,6 +1074,62 @@ where
         self.lock().forget_sender(self.acct, sender_or_domain)
     }
 
+    /// The other addresses the user sends from, as `Name <a@x.com>` or
+    /// `a@x.com`, in the order they were added.
+    pub fn send_as(&self) -> Result<Vec<String>> {
+        let list = self.lock().kv_get(SEND_AS_KEY)?;
+        // Unreadable counts as none: the account address always works.
+        Ok(list
+            .and_then(|l| serde_json::from_str(&l).ok())
+            .unwrap_or_default())
+    }
+
+    /// Adds an address to [`Self::send_as`], or gives one that is there a new
+    /// name. Without a name it gets the one of the account. Gmail decides
+    /// whether the account may use it, and else puts the account address in the
+    /// mail. Gmail only.
+    pub fn add_send_as(&self, address: &str) -> Result<()> {
+        if !self.can_label()? {
+            return Err(CoreError::Refused(
+                "only a Gmail account can do this".into(),
+            ));
+        }
+        let bad = || ComposeError::BadAddress(address.trim().to_owned());
+        let (name, email) = parse_address(address).ok_or_else(bad)?;
+        if mailbox_key(&email) == mailbox_key(&self.email) {
+            return Err(CoreError::Refused(
+                "this is the address of the account".into(),
+            ));
+        }
+        let mine = self.lock().sender_address(self.acct, &self.email)?;
+        let name = match parse_address(&mine) {
+            Some((mine, _)) if name.is_empty() => mine,
+            _ => name,
+        };
+        let entry = match name.as_str() {
+            "" => email,
+            name => format!("{name} <{email}>"),
+        };
+        let mut list = self.send_as()?;
+        match list.iter_mut().find(|a| addr_key(a) == addr_key(&entry)) {
+            Some(there) => *there = entry,
+            None => list.push(entry),
+        }
+        self.set_send_as(&list)
+    }
+
+    /// Takes back [`Self::add_send_as`]. Drafts keep their sender.
+    pub fn remove_send_as(&self, address: &str) -> Result<()> {
+        let mut list = self.send_as()?;
+        list.retain(|a| addr_key(a) != addr_key(address));
+        self.set_send_as(&list)
+    }
+
+    fn set_send_as(&self, list: &[String]) -> Result<()> {
+        let list = serde_json::to_string(list).map_err(|e| CoreError::Parse(e.to_string()))?;
+        self.lock().kv_set(SEND_AS_KEY, &list)
+    }
+
     /// Whether remote images load without asking, from every sender.
     pub fn always_show_images(&self, always: bool) {
         self.always_images.store(always, Ordering::Relaxed);
@@ -1370,7 +1428,7 @@ where
         let (orig, _) = self.original(gm_msgid).await?;
         Ok(Draft {
             encrypt: self.opened(gm_msgid).is_some(),
-            ..prefill::reply(&orig, &self.email, all, tz_offset_secs)
+            ..prefill::reply(&orig, &self.email, &self.send_as()?, all, tz_offset_secs)
         })
     }
 
@@ -1383,7 +1441,7 @@ where
         let parsed = mime::parse(&raw);
         let (html, cids) = parsed.html.as_deref().map(prefill::clean_with_cids).unzip();
         orig.html = html;
-        let mut draft = prefill::forward(&orig, tz_offset_secs);
+        let mut draft = prefill::forward(&orig, &self.email, &self.send_as()?, tz_offset_secs);
         draft.encrypt = self.opened(gm_msgid).is_some();
         draft.attachments =
             import::attachments(&raw, parsed.parts, &cids.unwrap_or_default(), &self.blobs)?;

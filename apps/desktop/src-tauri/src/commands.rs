@@ -82,7 +82,8 @@ pub fn accounts(state: State<'_, AppState>) -> Vec<dto::Account> {
             number,
             email,
             open: svc.is_some(),
-            labels: svc.is_some_and(|s| can_label(&s)),
+            labels: svc.as_ref().is_some_and(|s| can_label(s)),
+            send_as: svc.map(|s| send_as(&s)).unwrap_or_default(),
         }
     };
     let all = accounts::list(state.data_dir());
@@ -93,12 +94,17 @@ fn can_label(svc: &Service) -> bool {
     svc.can_label().unwrap_or(false)
 }
 
+fn send_as(svc: &Service) -> Vec<String> {
+    svc.send_as().unwrap_or_default()
+}
+
 fn account_of(svc: &Service) -> dto::Account {
     dto::Account {
         number: svc.number(),
         email: svc.email().to_owned(),
         open: true,
         labels: can_label(svc),
+        send_as: send_as(svc),
     }
 }
 
