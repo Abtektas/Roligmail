@@ -58,8 +58,22 @@ function outgoing(html: string): string {
     for (const [name, value] of Object.entries(tableStyle.table)) table.setAttribute(name, value);
     for (const cell of table.querySelectorAll('td, th')) {
       for (const span of ['colspan', 'rowspan']) if (cell.getAttribute(span) === '1') cell.removeAttribute(span);
-      for (const p of cell.querySelectorAll('p')) p.setAttribute('style', tableStyle.text);
+      for (const p of cell.querySelectorAll('p')) {
+        p.setAttribute('style', tableStyle.text);
+        // Elsewhere an empty paragraph has no height.
+        if (!p.hasChildNodes()) p.append(document.createElement('br'));
+      }
     }
+  }
+  return body.innerHTML;
+}
+
+/** Takes back what `outgoing` put into empty cells: the editor would show two lines. */
+function incoming(html: string): string {
+  if (!html.includes('<table')) return html;
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  for (const br of body.querySelectorAll('td p > br:only-child, th p > br:only-child')) {
+    if (br.parentNode!.childNodes.length === 1) br.remove();
   }
   return body.innerHTML;
 }
@@ -103,7 +117,7 @@ export function createEditor(
 ): Editor {
   return new Editor({
     element: el,
-    content: html,
+    content: incoming(html),
     extensions: [
       StarterKit.configure({
         heading: false,

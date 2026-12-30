@@ -826,3 +826,18 @@ async fn snoozed_mail_comes_back_by_itself_and_is_announced() {
     assert_eq!(r.fake.write_calls().len(), 2, "archived and back");
     r.handle.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_new_label_stays_when_its_last_mail_loses_it() {
+    let r = start(mailbox(3), None);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut store = Store::open(&r.db).unwrap();
+    let (acct, _) = store.first_account().unwrap().unwrap();
+    for on in [true, false] {
+        store.apply_label(acct, 2, "Trips", on).unwrap();
+        r.ops_queued.notify_one();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    assert_eq!(store.labels(acct).unwrap(), ["Trips"]);
+    r.handle.shutdown().await;
+}

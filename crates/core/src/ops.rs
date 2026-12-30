@@ -364,7 +364,9 @@ async fn run_op(
     }
     if op.kind == OpKind::SetLabel(true) {
         // It may be new, or deleted in Gmail since the last sync.
-        imap.create_label(label_of(op)?).await?;
+        let label = label_of(op)?;
+        imap.create_label(label).await?;
+        store.add_server_label(label)?;
     }
     for (src, _, msgs) in groups {
         let info = imap.select(src).await?;

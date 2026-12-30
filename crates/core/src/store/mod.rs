@@ -800,6 +800,21 @@ impl Store {
         Ok(new)
     }
 
+    /// One that was made since the server listed them: it stays when its last
+    /// mail loses it.
+    pub(crate) fn add_server_label(&mut self, name: &str) -> Result<()> {
+        let mut names = self.server_labels()?;
+        // Gmail does not tell capital letters apart here.
+        if !names
+            .iter()
+            .any(|n| n.to_lowercase() == name.to_lowercase())
+        {
+            names.push(name.to_string());
+            self.save_server_labels(&names)?;
+        }
+        Ok(())
+    }
+
     /// Thread ids of the given messages, deduplicated.
     pub fn thread_ids(&self, acct: AccountId, gm_msgids: &[u64]) -> Result<Vec<u64>> {
         let mut stmt = self.conn.prepare_cached(
