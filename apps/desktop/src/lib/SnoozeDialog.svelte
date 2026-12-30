@@ -1,10 +1,11 @@
 <script lang="ts">
+  import type { Mail } from './actions';
   import type { Id } from './api';
   import { snooze } from './snooze';
   import { strings } from './strings';
   import TimePicker from './TimePicker.svelte';
 
-  let { thrid, onsnoozed = () => {}, onclose }: { thrid: Id; onsnoozed?: (id: Id) => void; onclose: () => void } = $props();
+  let { mails, onsnoozed = () => {}, onclose }: { mails: Mail[]; onsnoozed?: (ids: Id[]) => void; onclose: () => void } = $props();
 
   const text = strings.snooze;
 
@@ -19,9 +20,9 @@
 
   async function pick(at: number) {
     // Taken now: the props are gone once it is closed.
-    const [id, done] = [thrid, onsnoozed];
+    const [of, done] = [mails, onsnoozed];
     onclose();
-    if (await snooze(id, at)) done(id);
+    done(await snooze(of, at));
   }
 </script>
 

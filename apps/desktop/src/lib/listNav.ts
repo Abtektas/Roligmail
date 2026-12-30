@@ -14,14 +14,13 @@ export function isNavKey(key: string): key is NavKey {
 }
 
 /**
- * Index in the list without `removedThrid` of the row that takes its place,
- * or the previous row at the end; -1 if nothing is left. An unknown thread
- * leaves `selected` as it is.
+ * Index in the list without `removed` of the row that takes the place of
+ * `selected`, or the last row; -1 if nothing is left.
  */
-export function nextAfterRemoval(rows: Thread[], removedThrid: Id, selected: number): number {
-  const at = rows.findIndex((t) => t.thrid === removedThrid);
-  if (at < 0) return selected;
-  return Math.min(at, rows.length - 2);
+export function nextAfterRemoval(rows: Thread[], removed: ReadonlySet<Id>, selected: number): number {
+  const stays = (t: Thread) => !removed.has(t.thrid);
+  if (selected < 0) return selected;
+  return Math.min(rows.slice(0, selected).filter(stays).length, rows.filter(stays).length - 1);
 }
 
 /** Selection after the list was replaced: follow `keepThrid`, else stay near `selected`. */

@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 import { actionError } from './actions';
-import { api, type Id } from './api';
+import { accountOf, api, type Id } from './api';
 import { strings } from './strings';
 
 const TOAST_MS = 5000;
@@ -47,7 +47,13 @@ export async function undoLatest() {
   hideToast();
   try {
     if (t.undo) await t.undo();
-    else if (t.token) await api.undo(t.token);
+    else if (t.token) {
+      // Each account undoes its own.
+      const by = new Map<number, Id[]>();
+      for (const id of t.token) by.set(accountOf(id), [...(by.get(accountOf(id)) ?? []), id]);
+      const undone = await Promise.allSettled([...by.values()].map((ids) => api.undo(ids)));
+      if (undone.some((u) => u.status === 'rejected')) throw undone;
+    }
   } catch {
     actionError.set({ text: strings.undoFailed });
   }

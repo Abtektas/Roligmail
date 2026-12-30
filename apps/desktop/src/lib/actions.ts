@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { api, type ActionName, type Id, type Scope } from './api';
+import { api, type ActionName, type Id, type Scope, type Thread } from './api';
 import { confirmDelete } from './ConfirmDialog.svelte';
 import { strings } from './strings';
 import { showToast } from './toast';
@@ -49,6 +49,44 @@ export function failureText(kind: string, subject: string): string {
 
 export function reportActionError(action: ActionName, subject: string) {
   actionError.set({ text: failureText(action, subject) });
+}
+
+/** What an action needs of a conversation. */
+export type Mail = Pick<Thread, 'thrid' | 'subject'>;
+
+/** Runs `command` on each, one after another. Returns those it worked for and the tokens to undo it; the others go to the banner. */
+export async function forEach(mails: Mail[], kind: string, command: (id: Id) => Promise<Id[]>): Promise<{ done: Mail[]; changed: number; token: Id[] }> {
+  const done: Mail[] = [];
+  const failed: Mail[] = [];
+  const token: Id[] = [];
+  let changed = 0;
+  for (const mail of mails) {
+    try {
+      const ops = await command(mail.thrid);
+      token.push(...ops);
+      if (ops.length) changed++;
+      done.push(mail);
+    } catch {
+      failed.push(mail);
+    }
+  }
+  if (failed.length === 1) actionError.set({ text: failureText(kind, failed[0].subject || strings.noSubject) });
+  else if (failed.length) actionError.set({ text: strings.many.failed(kind.replaceAll('_', ' '), failed.length) });
+  return { done, changed, token };
+}
+
+/** An action on one or more conversations, with one toast and one Undo. Returns those it was sent for. */
+export async function performAll(mails: Mail[], scope: Scope, action: ActionName): Promise<Mail[]> {
+  if (mails.length === 1) {
+    const [mail] = mails;
+    return (await performReporting(mail.thrid, scope, action, mail.subject || strings.noSubject)) ? mails : [];
+  }
+  if (action === 'delete_forever' && !(await confirmDelete(mails.length))) return [];
+  const { done, changed, token } = await forEach(mails, action, (id) => api.act(id, scope, action));
+  if (undoable(action) && changed) {
+    showToast(changed === 1 ? strings.toasts[action as keyof typeof strings.toasts] : strings.many.done[action as keyof typeof strings.many.done](changed), token);
+  }
+  return done;
 }
 
 /** `perform` for the UI: a rejection becomes `actionError`. True only when the action was sent (false on failure or cancel). */

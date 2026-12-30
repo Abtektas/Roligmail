@@ -1,10 +1,11 @@
 <script lang="ts">
+  import type { Mail } from './actions';
   import { accountOf, api, type Id } from './api';
   import { moveTo, moveToNew } from './labels';
   import Palette, { type PaletteItem } from './Palette.svelte';
   import { strings } from './strings';
 
-  let { thrid, subject, onmoved = () => {}, onclose }: { thrid: Id; subject: string; onmoved?: (thrid: Id) => void; onclose: () => void } = $props();
+  let { mails, onmoved = () => {}, onclose }: { /** Of one account. */ mails: Mail[]; onmoved?: (ids: Id[]) => void; onclose: () => void } = $props();
 
   const text = strings.folders;
   let names = $state.raw<string[]>([]);
@@ -13,7 +14,7 @@
   let known = $state(false);
 
   $effect(() => {
-    const account = accountOf(thrid);
+    const account = accountOf(mails[0].thrid);
     // Those with mail are known without a connection.
     api.folders(account).catch(() => api.labels(account)).then(
       (all) => {
@@ -27,18 +28,18 @@
 
   // Taken now: when an entry runs, the list is closed and the props are gone.
   const items = $derived.by((): PaletteItem[] => {
-    const [id, of, moved] = [thrid, subject, onmoved];
+    const [of, moved] = [mails, onmoved];
     const go = (folder: string, title: string) => ({
       id: folder,
       title,
-      run: () => void moveTo(id, folder, title, of).then((done) => done && moved(id)),
+      run: () => void moveTo(of, folder, title).then(moved),
     });
     return [go('\\Inbox', strings.views.inbox), ...names.map((n) => go(n, n))];
   });
 
   const make = $derived.by(() => {
-    const [id, of, moved] = [thrid, subject, onmoved];
-    return (name: string) => () => void moveToNew(id, name, of).then((done) => done && moved(id));
+    const [of, moved] = [mails, onmoved];
+    return (name: string) => () => void moveToNew(of, name).then(moved);
   });
   function create(query: string): PaletteItem | null {
     const name = query.trim();

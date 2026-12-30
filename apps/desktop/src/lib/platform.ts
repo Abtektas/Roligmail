@@ -6,4 +6,4 @@ export function isLinux(agent: string): boolean {
 export const linux = isLinux(navigator.userAgent);
 
 /** The key that starts a shortcut of the app: Cmd on a Mac, Ctrl on Linux. */
-export const command = (e: KeyboardEvent, onLinux = linux) => (onLinux ? e.ctrlKey && !e.metaKey : e.metaKey);
+export const command = (e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey'>, onLinux = linux) => (onLinux ? e.ctrlKey && !e.metaKey : e.metaKey);

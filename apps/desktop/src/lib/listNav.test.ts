@@ -15,17 +15,23 @@ test('list_nav_clamps', () => {
 const rows = (...ids: string[]) => ids.map((thrid) => ({ thrid }) as Thread);
 
 test('next_after_removal_middle_takes_place', () => {
-  expect(nextAfterRemoval(rows('a', 'b', 'c'), 'b', 1)).toBe(1);
-  expect(nextAfterRemoval(rows('a', 'b', 'c'), 'a', 0)).toBe(0);
+  expect(nextAfterRemoval(rows('a', 'b', 'c'), new Set(['b']), 1)).toBe(1);
+  expect(nextAfterRemoval(rows('a', 'b', 'c'), new Set(['a']), 0)).toBe(0);
 });
 
 test('next_after_removal_last_goes_previous', () => {
-  expect(nextAfterRemoval(rows('a', 'b', 'c'), 'c', 2)).toBe(1);
+  expect(nextAfterRemoval(rows('a', 'b', 'c'), new Set(['c']), 2)).toBe(1);
 });
 
 test('next_after_removal_only_row_and_unknown', () => {
-  expect(nextAfterRemoval(rows('a'), 'a', 0)).toBe(-1);
-  expect(nextAfterRemoval(rows('a', 'b'), 'zz', 1)).toBe(1);
+  expect(nextAfterRemoval(rows('a'), new Set(['a']), 0)).toBe(-1);
+  expect(nextAfterRemoval(rows('a', 'b'), new Set(['zz']), 1)).toBe(1);
+});
+
+test('next_after_removal_of_several', () => {
+  expect(nextAfterRemoval(rows('a', 'b', 'c', 'd'), new Set(['a', 'c']), 2)).toBe(1); // d
+  expect(nextAfterRemoval(rows('a', 'b', 'c', 'd'), new Set(['a']), 2)).toBe(1); // still c
+  expect(nextAfterRemoval(rows('a', 'b', 'c'), new Set(['b', 'c']), 1)).toBe(0);
 });
 
 test('reselect_found_missing_empty', () => {
@@ -37,7 +43,7 @@ test('reselect_found_missing_empty', () => {
 
 test('reselect_after_removed_selected_row_keeps_place', () => {
   const before = rows('a', 'b', 'c');
-  const selected = nextAfterRemoval(before, 'b', 1); // local removal ran first
+  const selected = nextAfterRemoval(before, new Set(['b']), 1); // local removal ran first
   expect(reselect(rows('a', 'c'), 'b', selected)).toBe(1); // refetch result without b
 });
 

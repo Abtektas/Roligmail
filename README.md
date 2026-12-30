@@ -47,6 +47,9 @@ so reading, searching and moving between messages never waits on the network.
 - Notifications for new mail, a menu bar icon with the unread count, and start
   at login.
 - Keyboard navigation in lists (`j`/`k`, arrows, Enter).
+- Several conversations at once: picked with a click on the picture of the sender, with
+  ⌘ or Ctrl, with Shift for a range, or with `x`, then archived, deleted, labelled,
+  moved or snoozed together, with one undo.
 - Translation of a mail on the computer itself: on the Mac with the translator of
   macOS 26 or later, on Linux with a [local model](#translation-and-summaries).
   The text is never sent anywhere.
@@ -119,6 +122,7 @@ Planned features and jobs to pick up are in the roadmap, under
   The tests ran against a made-up server.
 - Sending at a chosen time, with a real account.
 - Snoozing with a real account.
+- Actions on many conversations at once, with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
 - Moving mail to a folder of Microsoft 365, and making, renaming and deleting

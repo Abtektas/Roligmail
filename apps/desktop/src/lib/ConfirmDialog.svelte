@@ -22,8 +22,8 @@
   }
 
   /** Ask before deleting forever. */
-  export function confirmDelete(): Promise<boolean> {
-    return confirm({ title: text.deleteForeverTitle, body: text.deleteForeverBody, ok: text.delete });
+  export function confirmDelete(n = 1): Promise<boolean> {
+    return confirm({ title: n === 1 ? text.deleteForeverTitle : text.many.deleteTitle(n), body: text.deleteForeverBody, ok: text.delete });
   }
 </script>
 
