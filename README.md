@@ -32,7 +32,7 @@ so reading, searching and moving between messages never waits on the network.
 - Search on this Mac with highlighting, and the search of the mail server.
 - Archive, delete, spam, restore, delete forever, read/unread and stars, with
   undo.
-- Write, reply and forward with formatting, attachments and inline images; undo
+- Write, reply and forward with formatting, tables, attachments and inline images; undo
   a send for 5 to 30 seconds, or choose the time it goes out (the app has to be
   running then). Send from your other addresses at Gmail. Drafts sync with the mail
   server.
@@ -120,6 +120,7 @@ Planned features and jobs to pick up are in the roadmap, under
   go up one by one, with a real account.
 - Sending after a sign-in with an app password.
 - Making a large pasted picture smaller, in the built app.
+- A table in a mail: in the built app, and as Gmail and Outlook show it.
 - Dropping a file on the composer, and "Sign in again" with a real account.
 - Editing a synced draft on a phone.
 - An Apple Shortcut as a command.

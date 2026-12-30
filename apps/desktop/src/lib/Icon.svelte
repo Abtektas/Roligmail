@@ -29,6 +29,7 @@
     lock: ['M6 11h12v9H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'],
     seal: ['M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', 'm9 11.5 2.2 2.2L15.5 9.5'],
     warning: ['M12 4 3 20h18z', 'M12 10v5', 'M12 17.5v.01'],
+    table: ['M4 5h16v14H4z', 'M4 10h16M4 14.5h16M12 5v14'],
     quote: ['M4 5v14', 'M9 8h11M9 12h11M9 16h7'],
   };
   export type IconName = keyof typeof SHAPES;

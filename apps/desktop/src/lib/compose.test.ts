@@ -11,7 +11,7 @@ import {
   splitQuote,
   validate,
 } from './compose';
-import { cleanPastedHtml } from './editor';
+import { cleanPastedHtml, createEditor } from './editor';
 import { strings } from './strings';
 
 const draft = (over: Partial<DraftDto> = {}): DraftDto => ({ ...emptyDraft(), to: ['a@x.com'], ...over });
@@ -74,6 +74,29 @@ test('paste_is_sanitized', () => {
   );
 });
 
+test('a_pasted_table_stays_unless_it_only_lays_out_the_page', () => {
+  const data = '<table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>';
+  expect(cleanPastedHtml(data.replace('<table>', '<table class="x" style="width:9px">'))).toBe(data);
+  expect(cleanPastedHtml(`<table><tr><td><p>Hello</p>${data}</td></tr></table>`)).toBe(`<div><p>Hello</p>${data}</div>`);
+  expect(cleanPastedHtml('<table><tr><td>a</td></tr><tr><td>b</td></tr></table>')).toBe('<div>a</div><div>b</div>');
+});
+
+test('a_table_goes_out_with_its_lines_and_opens_again', () => {
+  const changed = vi.fn();
+  const images = { url: () => null, paste: () => {} };
+  const editor = createEditor(document.createElement('div'), '<p>x</p>', changed, images);
+  editor.chain().insertTable({ rows: 2, cols: 2, withHeaderRow: false }).insertContent('one').goToNextCell().insertContent('two').run();
+  const [html, plain] = changed.mock.lastCall!;
+  expect(html).toContain('<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse"><tbody><tr><td><p style="margin:0">one</p></td>');
+  expect(plain).toContain('one | two');
+  expect(losesFormatting(html)).toBe(false);
+
+  const again = createEditor(document.createElement('div'), html, () => {}, images);
+  expect(again.getHTML()).toBe(editor.getHTML());
+  editor.destroy();
+  again.destroy();
+});
+
 test('split_quote_at_mark', () => {
   expect(splitQuote('<p>a</p><!--rsmail-quote--><p>q</p>')).toEqual({
     typed: '<p>a</p>',
@@ -118,6 +141,8 @@ test('unsupported_formatting_is_noticed', () => {
   }
   for (const rich of [
     '<table><tbody><tr><td>x</td></tr></tbody></table>',
+    '<table style="border-collapse:collapse"><tbody><tr><td bgcolor="red">x</td></tr></tbody></table>',
+    '<p style="margin:0">x</p>',
     '<p style="color:red">x</p>',
     '<font size="4">x</font>',
     '<h1>x</h1>',

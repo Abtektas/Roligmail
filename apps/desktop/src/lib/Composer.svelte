@@ -58,6 +58,8 @@
   let laterOpen = $state(false);
   let linkOpen = $state(false);
   let linkHref = $state('');
+  /** The cursor is in a table. */
+  let inTable = $state(false);
   let root = $state<HTMLDivElement>();
   let editorEl = $state<HTMLDivElement>();
   let editor: Editor | null = null;
@@ -140,6 +142,7 @@
         },
         { url: imageUrl, paste: (pasted) => track(addImages(pasted)) },
       );
+      editor.on('transaction', ({ editor }) => (inTable = editor.isActive('table')));
       if (typeof caret === 'number') editor.commands.focus(Math.min(caret, editor.state.doc.content.size));
       else if (caret === undefined && draft.to.length > 0) editor.commands.focus('start');
     }
@@ -538,6 +541,12 @@
       title={strings.quote}
       onclick={() => editor?.chain().focus().toggleBlockquote().run()}><Icon name="quote" /></button
     >
+    <button
+      aria-label={strings.table.insert}
+      title={strings.table.insert}
+      disabled={inTable}
+      onclick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()}><Icon name="table" /></button
+    >
     {#if linkOpen}
       <input
         class="href"
@@ -558,6 +567,15 @@
     {/if}
   </div>
 
+  {#if inTable}
+    <div class="toolbar table" role="toolbar" aria-label={strings.table.actions}>
+      <button onclick={() => editor?.chain().focus().addRowAfter().run()}>{strings.table.addRow}</button>
+      <button onclick={() => editor?.chain().focus().addColumnAfter().run()}>{strings.table.addColumn}</button>
+      <button onclick={() => editor?.chain().focus().deleteRow().run()}>{strings.table.deleteRow}</button>
+      <button onclick={() => editor?.chain().focus().deleteColumn().run()}>{strings.table.deleteColumn}</button>
+      <button onclick={() => editor?.chain().focus().deleteTable().run()}>{strings.table.delete}</button>
+    </div>
+  {/if}
   {#if d.encrypt}
     <p class="notice">{strings.smime.encryptNote}</p>
   {/if}
@@ -739,6 +757,15 @@
     padding: 4px 8px;
     border-bottom: 1px solid var(--line);
   }
+  .toolbar.table {
+    flex-wrap: wrap;
+  }
+  .toolbar.table button {
+    font-size: 13px;
+  }
+  .toolbar button:disabled {
+    opacity: 0.5;
+  }
   .toolbar button,
   .icon {
     display: grid;
@@ -775,6 +802,25 @@
   .body :global(.editor-body) {
     min-height: 100%;
     outline: none;
+  }
+  .body :global(table) {
+    border-collapse: collapse;
+    max-width: 100%;
+  }
+  .body :global(:is(td, th)) {
+    min-width: 60px;
+    padding: 6px;
+    border: 1px solid var(--mute);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .body :global(:is(td, th) p) {
+    margin: 0;
+  }
+  /* Cells chosen with the mouse. */
+  .body :global(.selectedCell) {
+    background: var(--accbg);
   }
   .body :global(img) {
     max-width: 100%;
