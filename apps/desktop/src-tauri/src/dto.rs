@@ -490,18 +490,21 @@ pub struct ThreadDetailDto {
     pub scope: ScopeName,
     /// Every folder its messages are in.
     pub scopes: Vec<ScopeName>,
+    /// Unix seconds: when it comes back to the Inbox.
+    pub snoozed_until: Option<i64>,
     /// Oldest first.
     pub messages: Vec<Message>,
 }
 
 impl ThreadDetailDto {
-    pub fn new(account: AccountNo, t: ThreadDetail) -> Self {
+    pub fn new(account: AccountNo, t: ThreadDetail, snoozed_until: Option<i64>) -> Self {
         let message = |m| Message::new(account, m);
         ThreadDetailDto {
             thrid: InAccount::new(account, t.thrid),
             subject: t.subject,
             scope: t.scope.into(),
             scopes: t.scopes.into_iter().map(Into::into).collect(),
+            snoozed_until,
             messages: t.messages.into_iter().map(message).collect(),
         }
     }

@@ -1331,9 +1331,11 @@ async fn a_snoozed_conversation_leaves_the_inbox_and_comes_back_on_top() {
     assert_eq!((inbox(), ids(View::Snoozed)), (vec![4], vec![1]));
     let row = svc.list_threads(View::Snoozed, None, 10).unwrap().remove(0);
     assert_eq!(row.snoozed_until, Some(later));
+    assert_eq!(svc.snoozed_until(1).unwrap(), Some(later));
 
     // Taken back: as it was, also at the server.
     svc.unsnooze(1).unwrap();
+    assert_eq!(svc.snoozed_until(1).unwrap(), None);
     assert_eq!((inbox(), ids(View::Snoozed)), (vec![4, 1], vec![]));
     svc.sync_once().await.unwrap();
     assert_eq!(inbox(), [4, 1]);

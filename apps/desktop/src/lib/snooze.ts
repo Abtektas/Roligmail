@@ -14,11 +14,13 @@ export async function snooze(mails: Mail[], at: number): Promise<Id[]> {
   return ids;
 }
 
-/** Puts it back where it was. */
-export async function unsnooze(thrid: Id) {
+/** Puts it back where it was. False if that failed. */
+export async function unsnooze(thrid: Id): Promise<boolean> {
   try {
     await api.snooze(thrid, null);
+    return true;
   } catch {
     actionError.set({ text: strings.snooze.failed });
+    return false;
   }
 }

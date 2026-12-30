@@ -136,6 +136,11 @@ impl Store {
         Ok(applied)
     }
 
+    /// When a conversation comes back, if it waits.
+    pub fn snoozed_until(&self, thrid: u64) -> Result<Option<i64>> {
+        Ok(times(&self.conn)?.get(&(thrid as i64)).copied())
+    }
+
     /// Takes [`Self::snooze`] back: the conversation is again where it was.
     pub fn unsnooze(&mut self, acct: AccountId, thrid: u64, folders: bool) -> Result<Applied> {
         let id = thrid as i64;

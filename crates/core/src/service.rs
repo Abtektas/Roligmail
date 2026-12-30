@@ -700,6 +700,11 @@ where
         Ok(())
     }
 
+    /// When a conversation comes back, if it waits.
+    pub fn snoozed_until(&self, thrid: u64) -> Result<Option<i64>> {
+        self.lock().snoozed_until(thrid)
+    }
+
     /// Takes back [`Self::snooze`].
     pub fn unsnooze(&self, thrid: u64) -> Result<()> {
         let mut store = self.lock();

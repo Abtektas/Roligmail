@@ -207,7 +207,7 @@ Object.assign(api, {
   deleteLabel: async (account, name) => {
     for (const id in labelled) if (id.startsWith(`${account}-`)) labelled[id] = labelled[id].filter((l) => l !== name);
   },
-  getThread: async (id) => thread(id),
+  getThread: async (id) => ({ ...thread(id), snoozedUntil: snoozed.get(id) ?? null }),
   searchLocal: async (q) => found(showing(), q).slice(0, 4),
   searchServer: async (account, q, _limit, exclude) => {
     if (account === 2) throw 'offline';
