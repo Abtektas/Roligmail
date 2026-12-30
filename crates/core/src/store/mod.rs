@@ -165,6 +165,9 @@ pub struct Store {
     undo_log: Vec<ops::UndoEntry>,
 }
 
+/// Key of the names in [`Store::save_server_labels`], as JSON.
+const SERVER_LABELS: &str = "server_labels";
+
 impl Store {
     /// Opens (or creates) the database, enables WAL and runs pending
     /// migrations. A copy is written to `<path>.bak` before migrating.
@@ -768,9 +771,31 @@ impl Store {
         Ok(())
     }
 
-    /// The user's labels that have mail, sorted; not Gmail's own.
+    /// The user's labels, sorted, also those without mail; not Gmail's own.
     pub fn labels(&self, acct: AccountId) -> Result<Vec<String>> {
-        threads::labels(&self.conn, acct)
+        let mut names = threads::labels(&self.conn, acct)?;
+        for name in self.server_labels()? {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names.sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
+        Ok(names)
+    }
+
+    /// The labels that the server listed last, also those without mail.
+    fn server_labels(&self) -> Result<Vec<String>> {
+        let kept = self.kv_get(SERVER_LABELS)?;
+        Ok(kept.map(|l| parse_list(&l)).unwrap_or_default())
+    }
+
+    /// Keeps what the server listed. Returns whether it is something new.
+    pub fn save_server_labels(&mut self, names: &[String]) -> Result<bool> {
+        let new = self.server_labels()? != names;
+        if new {
+            self.kv_set(SERVER_LABELS, &json_list(names))?;
+        }
+        Ok(new)
     }
 
     /// Thread ids of the given messages, deduplicated.

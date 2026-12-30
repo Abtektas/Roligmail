@@ -383,7 +383,7 @@ pub fn star(state: State<'_, AppState>, msgid: MailId, on: bool) -> CmdResult<()
     svc.star(id, on).map_err(err)
 }
 
-/// The user's labels that have mail, sorted.
+/// The user's labels, sorted.
 #[tauri::command]
 pub fn labels(state: State<'_, AppState>, account: AccountNo) -> CmdResult<Vec<String>> {
     svc(&state, account)?.labels().map_err(err)

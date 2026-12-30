@@ -852,9 +852,12 @@ async fn folders_are_made_renamed_and_deleted() {
     );
     e.svc.rename_label("Projects", "Work").await.unwrap();
     assert_eq!(place("projects"), "root/Work");
-    assert_eq!(e.svc.labels().unwrap(), ["Work", "Work/Alpha"]);
+    // Also those without mail.
+    let below = ["Work", "Work/Alpha", "Work/Beta", "Work/Beta/Two"];
+    let all = [&[inside.as_str()], &below[..]].concat();
+    assert_eq!(e.svc.labels().unwrap(), all);
     e.sync().await;
-    assert_eq!(e.svc.labels().unwrap(), ["Work", "Work/Alpha"]);
+    assert_eq!(e.svc.labels().unwrap(), all);
     // The name is taken where it would go: nothing changes.
     e.svc.create_folder("Else/Taken").await.unwrap();
     assert!(
@@ -869,19 +872,22 @@ async fn folders_are_made_renamed_and_deleted() {
     e.svc.rename_label("Gamma", "work/Alpha").await.unwrap();
     assert_eq!(place("alpha"), "projects/Alpha");
     e.sync().await;
-    assert_eq!(e.svc.labels().unwrap(), ["Work", "Work/Alpha"]);
+    let all = [&["Else", "Else/Taken", inside.as_str()], &below[..]].concat();
+    assert_eq!(e.svc.labels().unwrap(), all);
 
     // A name that changed in Outlook arrives with the next look.
     let _ = e.server.state().folder("projects", "Old", "root");
     e.sync().await;
-    assert_eq!(e.svc.labels().unwrap(), ["Old", "Old/Alpha"]);
+    let left = ["Else", "Else/Taken", inside.as_str()];
+    let below = ["Old", "Old/Alpha", "Old/Beta", "Old/Beta/Two"];
+    assert_eq!(e.svc.labels().unwrap(), [&left[..], &below].concat());
 
     // It goes to Trash with all that is in it, beside one of the same name.
     e.svc.delete_label("Old").await.unwrap();
-    assert!(e.svc.labels().unwrap().is_empty());
+    assert_eq!(e.svc.labels().unwrap(), left);
     assert_eq!(place("projects"), "deleteditems/Old (2)");
     e.sync().await;
-    assert!(e.svc.labels().unwrap().is_empty());
+    assert_eq!(e.svc.labels().unwrap(), left);
     let mut trash = e.subjects(View::Trash);
     trash.sort();
     assert_eq!(trash, ["list", "plan"]);
@@ -913,9 +919,11 @@ async fn a_filter_moves_new_mail_to_a_folder() {
     assert_eq!(e.folder_of(&plan), "alpha");
     assert_eq!(e.server.state().messages[&plan].json["isRead"], true);
     assert_eq!(e.inbox(), ["lunch", "old plan"]);
-    e.svc.delete_label("Projects").await.unwrap_err();
     e.svc.delete_label("Projects/Alpha").await.unwrap();
     assert_eq!(e.svc.filters().unwrap()[0].label, "Projects");
+    // Without mail.
+    e.svc.delete_label("Projects").await.unwrap();
+    assert!(e.svc.filters().unwrap().is_empty());
 }
 
 #[tokio::test]

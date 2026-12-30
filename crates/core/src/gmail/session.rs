@@ -7,7 +7,7 @@
 use super::parse;
 use super::patience::Patience;
 use crate::auth::{Credential, Login};
-use crate::gmail::labels::{checked_name, encode_mutf7};
+use crate::gmail::labels::{checked_name, encode_mutf7, normalize_label};
 use crate::gmail::{FlagUpdate, Idle, IdleOutcome, ImapOps, SelectInfo, SpecialUse};
 use crate::store::{Flags, MessageMeta};
 use crate::{AuthError, CoreError, Result};
@@ -506,7 +506,10 @@ impl ImapOps for GmailSession {
     }
 
     async fn folder_names(&mut self) -> Result<Vec<String>> {
-        Err(CoreError::Refused("Gmail has labels, no folders".into()))
+        let mut names = Vec::new();
+        self.command("LIST", r#"LIST "" "*""#, |r| names.extend(listed_label(r)))
+            .await?;
+        Ok(names)
     }
 
     async fn move_to_folder(&mut self, _: &[u32], _: &str) -> Result<Vec<u32>> {
@@ -741,6 +744,17 @@ fn imap_err(e: async_imap::error::Error) -> CoreError {
     }
 }
 
+/// A label of the user in an answer to LIST; not one of Gmail's own, nor a
+/// name that only has labels below it.
+fn listed_label(r: &Response<'_>) -> Option<String> {
+    let Response::MailboxData(MailboxDatum::List(l)) = r else {
+        return None;
+    };
+    let name = normalize_label(&l.name);
+    let own = checked_name(&name).is_ok_and(|tidy| tidy == name);
+    (own && !l.name_attributes.contains(&NameAttribute::NoSelect)).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -828,6 +842,28 @@ mod tests {
         );
         assert_eq!(gm_raw(r#"a"b\c"#).unwrap(), r#"X-GM-RAW "a\"b\\c""#);
         assert!(gm_raw("a\r\nb").is_err());
+    }
+
+    #[test]
+    fn only_labels_of_the_user_are_listed() {
+        let label = |line: &str| {
+            let line = format!("* LIST {line}\r\n");
+            listed_label(&Response::parse(line.as_bytes()).unwrap().1)
+        };
+        for (line, name) in [
+            (r#"(\HasNoChildren) "/" "Work/Trips""#, "Work/Trips"),
+            (r#"(\HasChildren) "/" "&AV4BXw-""#, "Şş"),
+        ] {
+            assert_eq!(label(line).as_deref(), Some(name));
+        }
+        for line in [
+            r#"(\HasNoChildren) "/" "INBOX""#,
+            r#"(\HasChildren \Noselect) "/" "[Gmail]""#,
+            r#"(\All \HasNoChildren) "/" "[Gmail]/All Mail""#,
+            r#"(\HasChildren \Noselect) "/" "Above""#,
+        ] {
+            assert_eq!(label(line), None, "{line}");
+        }
     }
 
     #[test]

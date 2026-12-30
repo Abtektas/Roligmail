@@ -1095,6 +1095,35 @@ async fn a_filter_sorts_the_mail_that_is_there_and_can_be_undone() {
 }
 
 #[tokio::test]
+async fn a_label_without_mail_is_listed_and_can_be_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fake = mailbox();
+    fake.add_label("Later");
+    fake.add_label("Work");
+    let svc = service(&dir, &fake);
+    svc.sync_once().await.unwrap();
+    let with = |names: &[&str]| {
+        let all = svc.labels().unwrap();
+        assert!(all.is_sorted_by_key(|l| l.to_lowercase()), "{all:?}");
+        names
+            .iter()
+            .filter(|n| all.contains(&n.to_string()))
+            .count()
+    };
+    assert_eq!(with(&["Later", "Work"]), 2);
+    let once = svc.labels().unwrap();
+    assert_eq!(once.iter().filter(|l| *l == "Work").count(), 1);
+    svc.rename_label("Later", "Later/Soon").await.unwrap_err();
+    svc.rename_label("Later", "Soon").await.unwrap();
+    assert_eq!((with(&["Later"]), with(&["Soon"])), (0, 1));
+    svc.delete_label("Soon").await.unwrap();
+    assert_eq!(with(&["Soon"]), 0);
+    fake.add_label("New");
+    svc.sync_once().await.unwrap();
+    assert_eq!((with(&["Soon", "Later"]), with(&["New"])), (0, 1));
+}
+
+#[tokio::test]
 async fn filters_sort_new_mail_in_the_inbox() {
     let dir = tempfile::tempdir().unwrap();
     let mut fake = mailbox();

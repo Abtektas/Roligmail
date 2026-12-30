@@ -144,7 +144,7 @@ Planned features and jobs to pick up are in the roadmap, under
   again after a restart.
 - Filters work only while Roligmail runs, and look at the sender, the recipients and
   the subject only. Those of Gmail and Outlook are not shown. The colours
-  that labels have in Gmail are not shown, and a label without mail is not listed.
+  that labels have in Gmail are not shown.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.
 - Windows, and Linux packages other than the `.deb` and an AppImage.

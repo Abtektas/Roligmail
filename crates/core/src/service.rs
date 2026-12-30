@@ -595,6 +595,7 @@ where
                     initial::run(conn, &mut store, self.acct, self.cfg.initial_window).await?;
                 }
                 let report = incremental::shallow(conn, &mut store, self.acct).await?;
+                incremental::labels(conn, &mut store).await?;
                 let folders = provider(&store)? == Provider::Microsoft;
                 if !filters::run(&mut store, self.acct, &report.new, folders)?.is_empty() {
                     ops::drain(conn, &mut store, self.acct, &self.bus, now).await?;
@@ -689,8 +690,8 @@ where
         Ok(())
     }
 
-    /// The user's labels that have mail, sorted. At Microsoft they are the
-    /// folders.
+    /// The user's labels, sorted, also those without mail. At Microsoft they
+    /// are the folders.
     pub fn labels(&self) -> Result<Vec<String>> {
         self.lock().labels(self.acct)
     }
@@ -737,14 +738,16 @@ where
         }
         let name = labels::checked_folder(name)?;
         let lower = name.to_lowercase();
-        self.with_conn(async |conn| {
-            conn.create_label(&name).await?;
-            // One that was there may be written in another way.
-            let all = conn.folder_names().await?;
-            let made = all.into_iter().find(|n| n.to_lowercase() == lower);
-            made.ok_or(CoreError::NotFound)
-        })
-        .await
+        let all = self
+            .with_conn(async |conn| {
+                conn.create_label(&name).await?;
+                conn.folder_names().await
+            })
+            .await?;
+        self.lock().save_server_labels(&all)?;
+        // One that was there may be written in another way.
+        let made = all.into_iter().find(|n| n.to_lowercase() == lower);
+        made.ok_or(CoreError::NotFound)
     }
 
     /// Gives a label, or a folder of Microsoft 365, and those below it another
