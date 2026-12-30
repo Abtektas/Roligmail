@@ -6,7 +6,9 @@ use crate::commands::{CmdResult, err, svc};
 use crate::dto::{self, RowId};
 use crate::notify;
 use crate::platform::notifications;
-use crate::settings::{Appearance, ModelChoice, Settings, SettingsFile, Summary, Translation};
+use crate::settings::{
+    Appearance, ModelChoice, SavedText, Settings, SettingsFile, Summary, Translation,
+};
 use crate::state::AppState;
 use crate::translation;
 use crate::tray;
@@ -37,6 +39,8 @@ pub struct Change {
     pub always_show_images: Option<bool>,
     pub undo_send_secs: Option<i64>,
     pub look_for_updates: Option<bool>,
+    /// All of them.
+    pub saved_texts: Option<Vec<SavedText>>,
 }
 
 fn set<T>(value: &mut T, new: Option<T>) {
@@ -58,6 +62,7 @@ impl Change {
         set(&mut s.always_show_images, self.always_show_images);
         set(&mut s.undo_send_secs, self.undo_send_secs);
         set(&mut s.look_for_updates, self.look_for_updates);
+        set(&mut s.saved_texts, self.saved_texts);
     }
 }
 
@@ -334,12 +339,14 @@ mod tests {
             notifications: false,
             ..Settings::default()
         };
-        let change = r#"{"summary": {"onRequest": true}, "undoSendSecs": 20}"#;
+        let change = r#"{"summary": {"onRequest": true}, "undoSendSecs": 20,
+            "savedTexts": [{"name": "Hours", "html": "<p>Open until four.</p>"}]}"#;
         serde_json::from_str::<Change>(change)
             .unwrap()
             .apply(&mut s);
         assert!(!s.notifications && s.summary.on_request);
         assert_eq!(s.undo_secs(), 20);
+        assert_eq!(s.saved_texts[0].name, "Hours");
         assert_eq!(s.appearance, Appearance::default());
     }
 

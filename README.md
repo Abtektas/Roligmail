@@ -41,6 +41,7 @@ so reading, searching and moving between messages never waits on the network.
   a send for 5 to 30 seconds, or choose the time it goes out (the app has to be
   running then). Send from your other addresses at Gmail, with a signature for each
   account. Drafts sync with the mail server.
+- Saved texts: what you write often goes into a mail with one click.
 - S/MIME: signatures are checked, and on Linux encrypted mail is read and
   written with a smart card, over a PKCS#11 library such as the one of OpenSC.
 - Notifications for new mail, a menu bar icon with the unread count, and start

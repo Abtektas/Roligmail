@@ -210,6 +210,13 @@ export interface Settings {
   cardLibrary: string | null;
   /** Ask GitHub once a day for a new version. */
   lookForUpdates: boolean;
+  /** What the user writes often. A change replaces all of them. */
+  savedTexts: SavedText[];
+}
+
+export interface SavedText {
+  name: string;
+  html: string;
 }
 
 export type SettingsChange = Partial<Omit<Settings, 'modelAsked'>>;

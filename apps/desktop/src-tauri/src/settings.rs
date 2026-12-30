@@ -47,6 +47,17 @@ pub struct Settings {
     pub card_library: Option<String>,
     /// Ask GitHub once a day for a new version of Roligmail.
     pub look_for_updates: bool,
+    /// What the user writes often, to put into a mail.
+    #[serde(deserialize_with = "known")]
+    pub saved_texts: Vec<SavedText>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SavedText {
+    pub name: String,
+    /// As the editor of the window wrote it.
+    pub html: String,
 }
 
 /// The same for a number.
@@ -235,6 +246,7 @@ impl Default for Settings {
             undo_send_secs: UNDO_SEND_SECS,
             card_library: None,
             look_for_updates: true,
+            saved_texts: Vec::new(),
         }
     }
 }
