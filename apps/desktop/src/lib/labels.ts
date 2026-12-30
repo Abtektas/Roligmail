@@ -1,7 +1,7 @@
 import { get } from 'svelte/store';
 import { accounts } from './accounts';
 import { actionError, failureText } from './actions';
-import { accountOf, api, type Id } from './api';
+import { accountOf, api, type AccountNo, type Id } from './api';
 import { strings } from './strings';
 import { showToast } from './toast';
 
@@ -11,6 +11,14 @@ export interface LabelRow {
   /** Without the labels above it that are listed too. */
   short: string;
   depth: number;
+}
+
+/** The names of `accounts`, each once. `null`: none could be read. */
+export async function labelsOf(accounts: AccountNo[]): Promise<string[] | null> {
+  const read = await Promise.allSettled(accounts.map((a) => api.labels(a)));
+  const lists = read.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (accounts.length && !lists.length) return null;
+  return lists.length > 1 ? [...new Set(lists.flat())].sort((a, b) => a.localeCompare(b)) : (lists[0] ?? []);
 }
 
 /** `a/b` goes under `a` if there is a label `a`, as in Gmail. */

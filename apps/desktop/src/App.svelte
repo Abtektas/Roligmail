@@ -39,7 +39,7 @@
   import UpdateBanner from './lib/UpdateBanner.svelte';
   import ConfirmDialog, { confirm } from './lib/ConfirmDialog.svelte';
   import RenameLabel from './lib/RenameLabel.svelte';
-  import { reason, wording } from './lib/labels';
+  import { labelsOf, reason, wording } from './lib/labels';
   import PinDialog from './lib/PinDialog.svelte';
   import ModelDialog from './lib/ModelDialog.svelte';
   import ComposeHost from './lib/ComposeHost.svelte';
@@ -130,7 +130,7 @@
   /** Drafts replace the thread list; Diagnostics and Settings use the reading pane. */
   let page = $state<Page>('list');
   let draftCount = $state(0);
-  /** Of the account that shows; those of all accounts together are not listed. */
+  /** Of the accounts that show; those with the same name are one. */
   let labels = $state.raw<string[]>([]);
 
   async function countDrafts() {
@@ -184,7 +184,7 @@
     show('list');
   }
 
-  const labelText = $derived(wording(account?.labels ?? true));
+  const labelText = $derived(wording(!account || shown.some((a) => a.labels)));
   const labelItems = () =>
     labels.map((name) => ({ id: `go-label-${name}`, title: name, hint: labelText.show, run: () => goTo(labelView(name)) }));
   /** The label that gets a new name. */
@@ -286,12 +286,7 @@
     const at = place;
     if (at === undefined) return;
     void countDrafts();
-    if (all || !account) labels = [];
-    else
-      api.labels(account.number).then(
-        (names) => at === place && (labels = names),
-        () => {},
-      );
+    void labelsOf(shownNumbers).then((names) => at === place && names && (labels = names));
     const read = async (account: AccountNo) =>
       [await api.unreadCounts(account), { ...(await api.health(account)), account }] as const;
     // One that cannot be read does not hide the others.
@@ -415,6 +410,7 @@
       {page}
       {draftCount}
       {labels}
+      {labelText}
       onlabels={() => (choosing = true)}
       onrename={canChange ? (name) => (renaming = name) : undefined}
       ondelete={canChange ? deleteLabel : undefined}

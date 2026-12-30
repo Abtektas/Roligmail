@@ -4,7 +4,7 @@
   import { strings } from './strings';
   import { healthStatus } from './healthStatus';
   import { STAR } from './actionIcons';
-  import { labelTree, wording } from './labels';
+  import { labelTree, type wording } from './labels';
   import RowMenu from './RowMenu.svelte';
 
   let {
@@ -15,6 +15,7 @@
     page = 'list',
     draftCount = 0,
     labels = [],
+    labelText = strings.labels,
     onlabels = () => {},
     onrename,
     ondelete,
@@ -38,6 +39,8 @@
     draftCount?: number;
     /** Names of the user's labels. */
     labels?: string[];
+    /** What they are called. */
+    labelText?: ReturnType<typeof wording>;
     /** Lists them, where the sidebar has no room for names. */
     onlabels?: () => void;
     /** Without them the labels have no menu. */
@@ -74,7 +77,6 @@
   };
 
   const rows = $derived(labelTree(labels));
-  const text = $derived(wording(accounts.find((a) => a.number === account)?.labels ?? true));
 
   /** The menu of a label. */
   let menu = $state<{ name: string; x: number; y: number } | null>(null);
@@ -133,8 +135,8 @@
   {@render item('spam', strings.views.spam, page === 'list' && view === 'spam', () => onselect('spam'), counts?.spam)}
   {@render item('trash', strings.views.trash, page === 'list' && view === 'trash', () => onselect('trash'))}
   {#if labels.length}
-    <div class="names" role="group" aria-label={text.title}>
-      <h2>{text.title}</h2>
+    <div class="names" role="group" aria-label={labelText.title}>
+      <h2>{labelText.title}</h2>
       {#each rows as l (l.name)}
         {const current = $derived(page === 'list' && view === labelView(l.name))}
         <button class="item name" aria-current={current ? 'page' : undefined} aria-label={l.name} title={l.name} style:padding-left="{12 + 12 * Math.min(l.depth, 4)}px" onclick={() => onselect(labelView(l.name))} oncontextmenu={openMenu(l.name)}>
@@ -143,7 +145,7 @@
       {/each}
     </div>
     <div class="pick">
-      {@render item('label', text.title, page === 'list' && view.startsWith('label:'), onlabels)}
+      {@render item('label', labelText.title, page === 'list' && view.startsWith('label:'), onlabels)}
     </div>
   {/if}
   <div class="rest" data-tauri-drag-region></div>
@@ -163,8 +165,8 @@
     x={menu.x}
     y={menu.y}
     more={[
-      { title: text.rename, run: pick(onrename) },
-      { title: text.delete, danger: true, run: pick(ondelete) },
+      { title: labelText.rename, run: pick(onrename) },
+      { title: labelText.delete, danger: true, run: pick(ondelete) },
     ]}
     onclose={() => (menu = null)}
   />
