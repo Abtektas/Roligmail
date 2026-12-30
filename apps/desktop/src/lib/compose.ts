@@ -60,16 +60,29 @@ const QUOTE_MARK = '<!--rsmail-quote-->';
 
 /**
  * The typed part and the quoted original. The quote stays out of the
- * editor, whose schema would strip its tables and images.
+ * editor, whose schema would strip its layout and images.
  */
 export function splitQuote(html: string): { typed: string; quote: string } {
   const i = html.indexOf(QUOTE_MARK);
   return i < 0 ? { typed: html, quote: '' } : { typed: html.slice(0, i), quote: html.slice(i) };
 }
 
+/** What the editor writes on its tables. */
+export const tableStyle = {
+  table: { border: '1', cellspacing: '0', cellpadding: '6', style: 'border-collapse:collapse' },
+  /** On a paragraph in a cell. */
+  text: 'margin:0',
+};
+
+/** The style of `el` is one that the editor puts there itself. */
+function ownStyle(el: Element): boolean {
+  const own = el.tagName === 'TABLE' ? tableStyle.table.style : el.tagName === 'P' && el.closest('td, th') ? tableStyle.text : null;
+  return el.getAttribute('style')?.replace(/[\s;]/g, '') === own;
+}
+
 /** Tags the editor keeps. `div` and `span` only group. */
 const KEPT_TAGS = new Set(
-  'A B BLOCKQUOTE BR CODE DIV EM HR I IMG LI OL P S SPAN STRIKE STRONG DEL U UL'.split(' '),
+  'A B BLOCKQUOTE BR CODE DIV EM HR I IMG LI OL P S SPAN STRIKE STRONG DEL U UL TABLE TBODY TR TD TH'.split(' '),
 );
 const STYLING = ['style', 'color', 'bgcolor', 'align', 'face', 'size'];
 
@@ -79,7 +92,9 @@ export function losesFormatting(html: string): boolean {
   return [...body.querySelectorAll('*')].some(
     (el) =>
       !KEPT_TAGS.has(el.tagName) ||
-      STYLING.some((a) => el.hasAttribute(a)) ||
+      // Any other gets our lines.
+      (el.tagName === 'TABLE' && !ownStyle(el)) ||
+      STYLING.some((a) => el.hasAttribute(a) && !(a === 'style' && ownStyle(el))) ||
       (el.tagName === 'IMG' && !el.getAttribute('src')?.startsWith('cid:')),
   );
 }

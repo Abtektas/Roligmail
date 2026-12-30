@@ -60,6 +60,28 @@ test('send_blocked_without_recipient', async () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+test('a_table_has_its_buttons_while_the_cursor_is_in_it', async () => {
+  render(Composer, { draft: emptyDraft(), onClose: vi.fn() });
+  await flush();
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+  const press = async (name: string) => {
+    await fireEvent.click(button(name));
+    await flush();
+  };
+  const size = () => {
+    const rows = [...document.querySelectorAll<HTMLTableRowElement>('.editor-body tr')];
+    return [rows.length, rows[0]?.cells.length];
+  };
+  expect(screen.queryByRole('toolbar', { name: strings.table.actions })).toBeNull();
+  await press(strings.table.insert);
+  expect([size(), button(strings.table.insert).disabled]).toEqual([[3, 3], true]);
+  await press(strings.table.addRow);
+  await press(strings.table.deleteColumn);
+  expect(size()).toEqual([4, 2]);
+  await press(strings.table.delete);
+  expect([size()[0], screen.queryByRole('toolbar', { name: strings.table.actions })]).toEqual([0, null]);
+});
+
 test('size_over_limit_blocks_send', async () => {
   const d: DraftDto = {
     ...emptyDraft(),

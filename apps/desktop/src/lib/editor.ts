@@ -1,10 +1,13 @@
 import { Editor } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
+import { TableKit, TableRow } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
+import { tableStyle } from './compose';
 
 /**
  * Pasted HTML without Office and web page styling: comments, `o:` tags,
- * `class`, `style` and `id` go; the structure stays.
+ * `class`, `style` and `id` go; the structure stays. Tables that only lay out
+ * the page go too, and leave what is in them.
  */
 export function cleanPastedHtml(html: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
@@ -23,7 +26,42 @@ export function cleanPastedHtml(html: string): string {
   for (let n = it.nextNode(); n; n = it.nextNode()) comments.push(n);
   comments.forEach((c) => c.parentNode?.removeChild(c));
   walk(doc.body);
+  // The inner ones first.
+  for (const table of [...doc.querySelectorAll('table')].reverse()) if (isLayout(table)) unwrap(table);
   return doc.body.innerHTML;
+}
+
+/** Holds another table, or has one column or one row only. */
+function isLayout(table: HTMLTableElement): boolean {
+  const rows = [...table.rows];
+  return !!table.querySelector('table') || rows.length < 2 || rows.every((r) => r.cells.length < 2);
+}
+
+function unwrap(table: HTMLTableElement) {
+  const cells = [...table.rows].flatMap((r) => [...r.cells]);
+  table.replaceWith(
+    ...cells.map((cell) => {
+      const div = document.createElement('div');
+      div.append(...cell.childNodes);
+      return div;
+    }),
+  );
+}
+
+/** The HTML of the editor as it goes out. A mail has no style sheet, so a table brings its lines along. */
+function outgoing(html: string): string {
+  if (!html.includes('<table')) return html;
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  for (const table of body.querySelectorAll('table')) {
+    table.querySelector('colgroup')?.remove();
+    table.removeAttribute('style');
+    for (const [name, value] of Object.entries(tableStyle.table)) table.setAttribute(name, value);
+    for (const cell of table.querySelectorAll('td, th')) {
+      for (const span of ['colspan', 'rowspan']) if (cell.getAttribute(span) === '1') cell.removeAttribute(span);
+      for (const p of cell.querySelectorAll('p')) p.setAttribute('style', tableStyle.text);
+    }
+  }
+  return body.innerHTML;
 }
 
 /** How the editor deals with pictures. In the HTML they are always `cid:` links. */
@@ -55,7 +93,7 @@ function dropForeignImages(html: string, images: ImageHooks): string {
   return doc.body.innerHTML;
 }
 
-/** The compose editor: StarterKit (bold, italic, lists, quote, link) and inline pictures. */
+/** The compose editor: StarterKit (bold, italic, lists, quote, link), tables and inline pictures. */
 export function createEditor(
   el: HTMLElement,
   html: string,
@@ -72,6 +110,11 @@ export function createEditor(
         link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
         // It would change a draft that ends in a list by only opening it.
         trailingNode: false,
+      }),
+      TableKit.configure({ tableRow: false }),
+      // In the plain text a row is one line.
+      TableRow.extend({
+        renderText: ({ node }) => node.children.map((cell) => cell.textBetween(0, cell.content.size, ' ')).join(' | '),
       }),
       Image.extend({
         parseHTML: () => [{ tag: 'img[src^="cid:"]' }],
@@ -96,6 +139,6 @@ export function createEditor(
       },
       attributes: { class: 'editor-body', 'aria-label': 'Message' },
     },
-    onUpdate: ({ editor }) => onChange(editor.getHTML(), editor.getText()),
+    onUpdate: ({ editor }) => onChange(outgoing(editor.getHTML()), editor.getText()),
   });
 }

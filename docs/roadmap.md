@@ -39,7 +39,6 @@ As of 2026-12-30, for contributors and for agents that work on the code. What is
 - Filters on the text of a mail.
 - Microsoft 365: signed or encrypted mails of more than 3 MB, which cannot be split (`crates/core/src/microsoft/large.rs`), and shared mailboxes.
 - Another sender address of the same account at Microsoft 365. At Gmail it can be added in Settings.
-- Editing tables in a mail.
 - Windows, and mail servers other than Gmail and Microsoft 365.
 - The window in other languages. Most of its texts are in `apps/desktop/src/lib/strings.ts`; those of the menus and notifications are in `apps/desktop/src-tauri/src`.
 
