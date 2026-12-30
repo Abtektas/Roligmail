@@ -513,6 +513,8 @@ pub struct BodyInfo {
     pub summary_room: Option<usize>,
     /// `None` for a mail without S/MIME.
     pub security: Option<Security>,
+    /// How to leave the mailing list it came from.
+    pub unsubscribe: Option<roligmail_core::unsubscribe::Unsubscribe>,
 }
 
 /// What S/MIME says about a mail; see [`roligmail_core::service::Security`].

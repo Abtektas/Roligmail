@@ -541,7 +541,16 @@ pub async fn load_body(
             })
             .collect(),
         security: security.map(Into::into),
+        // Only an extra: the mail shows without it.
+        unsubscribe: svc.unsubscribe_way(id).unwrap_or_default(),
     })
+}
+
+/// Leaves the mailing list of a mail with one request, once the user said yes.
+#[tauri::command]
+pub async fn unsubscribe(state: State<'_, AppState>, msgid: MailId) -> CmdResult<()> {
+    let (svc, id) = of(&state, msgid)?;
+    svc.unsubscribe(id).await.map_err(err)
 }
 
 /// "Always show images" from this address or domain, in the account of the

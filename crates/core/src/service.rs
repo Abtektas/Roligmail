@@ -40,6 +40,7 @@ use crate::sync::scheduler::{
 };
 use crate::sync::{initial, unix_now};
 use crate::translate::{self, Outcome};
+use crate::unsubscribe::{self, Unsubscribe};
 use crate::{AccountId, AuthError, CoreError, Result};
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
@@ -984,6 +985,31 @@ where
             return Ok(false);
         };
         Ok(st.folder_special_use(folder)?.as_deref() == Some(SpecialUse::Junk.attr()))
+    }
+
+    /// How to leave the mailing list that sent a downloaded mail. `None` in
+    /// Spam, where an answer would only tell the sender that someone reads it.
+    pub fn unsubscribe_way(&self, gm_msgid: u64) -> Result<Option<Unsubscribe>> {
+        if self.in_spam(gm_msgid)? {
+            return Ok(None);
+        }
+        let Some(h) = self.lock().raw_blob(self.acct, gm_msgid)? else {
+            return Ok(None);
+        };
+        let from = self.get_message(gm_msgid)?.from;
+        let sender = from.address.unwrap_or_default();
+        if mailbox_key(&sender) == mailbox_key(&self.email) {
+            return Ok(None);
+        }
+        Ok(unsubscribe::find(&self.blobs.get(&h)?, &sender))
+    }
+
+    /// Leaves the mailing list with one request, if the mail offers that.
+    pub async fn unsubscribe(&self, gm_msgid: u64) -> Result<()> {
+        match self.unsubscribe_way(gm_msgid)? {
+            Some(Unsubscribe::OneClick { url }) => self.remote.unsubscribe(&url).await,
+            _ => Err(CoreError::Refused("the mail does not offer this".into())),
+        }
     }
 
     /// Whether this mail may load remote content without asking: its `From:`

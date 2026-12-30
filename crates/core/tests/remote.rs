@@ -4,7 +4,7 @@ use common::fixture;
 use roligmail_core::CoreError;
 use roligmail_core::blobs::BlobHash;
 use roligmail_core::remote::{RemoteFetcher, is_public};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_string, header, method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 #[test]
@@ -146,6 +146,37 @@ async fn an_image_with_a_wrong_type_is_known_by_its_bytes() {
     assert_eq!(get("/gif").await.unwrap().0, "image/gif");
     for at in ["/page", "/svg", "/short", "/empty"] {
         assert!(matches!(get(at).await, Err(CoreError::Refused(_))), "{at}");
+    }
+}
+
+#[tokio::test]
+async fn unsubscribing_is_one_post_without_a_redirect() {
+    let srv = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/u"))
+        .and(body_string("List-Unsubscribe=One-Click"))
+        .and(header("content-type", "application/x-www-form-urlencoded"))
+        .respond_with(NoTracking)
+        .expect(1)
+        .mount(&srv)
+        .await;
+    Mock::given(path("/moved"))
+        .respond_with(
+            ResponseTemplate::new(302).insert_header("location", format!("{}/u", srv.uri())),
+        )
+        .mount(&srv)
+        .await;
+    let f = RemoteFetcher::allowing_loopback();
+    let at = |p: &str| format!("{}{p}", srv.uri());
+    f.unsubscribe(&at("/u")).await.unwrap();
+    for (f, url) in [
+        (&f, at("/moved")),
+        (&f, at("/none")),
+        (&RemoteFetcher::new(), at("/u")),
+        (&RemoteFetcher::new(), "https://127.0.0.1/u".into()),
+    ] {
+        let refused = f.unsubscribe(&url).await;
+        assert!(matches!(refused, Err(CoreError::Refused(_))), "{url}");
     }
 }
 

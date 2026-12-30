@@ -114,6 +114,12 @@ const change = {
 };
 
 const signature = { trust: 'good', name: 'Ada', email: 'ada@x.example', issuer: 'Demo CA' };
+/** `?list=` with one of these names. */
+const unsubscribe = {
+  click: { way: 'oneClick', url: 'https://lists.x.example/u?id=1' },
+  web: { way: 'web', url: 'https://lists.x.example/u?id=1' },
+  mail: { way: 'mail', to: 'leave@x.example', subject: 'unsubscribe', body: '' },
+};
 /** `?smime=` with one of these names. */
 const security = {
   locked: { encrypted: true, open: false, signature: null, problem: null },
@@ -182,7 +188,8 @@ Object.assign(api, {
     if (account === 2) throw 'offline';
     return found([account], q).filter((h) => !exclude.includes(h.thrid));
   },
-  loadBody: async () => ({ remoteCount: 0, spam: false, attachments: [], summaryRoom: null, security: security[q.get('smime')] ?? null }),
+  unsubscribe: async () => {},
+  loadBody: async () => ({ unsubscribe: unsubscribe[q.get('list')] ?? null, remoteCount: 0, spam: false, attachments: [], summaryRoom: null, security: security[q.get('smime')] ?? null }),
   openEncrypted: async (_id, key) => {
     if (key.pin !== '1234') throw key.pin ? 'smime:wrong-pin' : 'smime:pin';
     q.set('smime', 'opened');
