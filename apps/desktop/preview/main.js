@@ -27,6 +27,9 @@ const mails = [
   ['Kari Vik', 'Dinner on Friday?'],
   ['Rowing Club', 'Minutes of the meeting'],
 ];
+/** Mail that waits for the time chosen for it. */
+let scheduled = [];
+const draftRow = (account) => ({ account, id: `${account}-900`, kind: 'new', to: ['a@x.example'], subject: `Draft of ${account}`, preview: snippet, attachments: 0, updatedAt: now - account * 60, rev: 1, local: false, synced: true, syncError: null, sendAt: null, outboxId: null });
 const starred = new Set(['1-2', '1-5', '2-1']);
 const unread = new Set(q.has('none') ? [] : ['1-2', '1-4', '2-3']);
 
@@ -164,10 +167,18 @@ Object.assign(api, {
   act: async (id, _scope, action) => (change[action]?.(id), ['1']),
   star: async () => {},
   undo: async () => {},
-  listDrafts: async (account = shownAccount()) => (q.has('drafts') ? [{ account, id: `${account}-1`, kind: 'new', to: ['a@x.example'], subject: `Draft of ${account}`, preview: snippet, attachments: 0, updatedAt: now - account * 60, rev: 1, local: false, synced: true, syncError: null }] : []),
+  listDrafts: async (account = shownAccount()) => [...scheduled.filter((s) => s.account === account), ...(q.has('drafts') ? [draftRow(account)] : [])],
+  send: async (id, _rev, _again, _key, at = null) => {
+    if (at !== null) scheduled = [...scheduled, { ...draftRow(saved.account), id, to: saved.to, subject: saved.subject, sendAt: at, outboxId: `out-${id}` }];
+    return [`out-${id}`, 10];
+  },
+  cancelSend: async (outbox) => {
+    scheduled = scheduled.filter((s) => s.outboxId !== outbox);
+    return true;
+  },
   saveDraft: async (draft) => (saved = { ...draft, id: draft.id ?? `${draft.account}-${nextDraft++}`, rev: draft.rev + 1 }),
   moveDraft: async (_id, _rev, account) => (saved = { ...saved, account, id: `${account}-${nextDraft++}`, rev: 1, from: null }),
-  getDraft: async () => null,
+  getDraft: async (id) => (saved?.id === id ? saved : null),
   draftClosed: async () => {},
   discardDraft: async () => {},
   addressSuggestions: async () => [],

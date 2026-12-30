@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { vi } from 'vitest';
 
-const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, newReply, summaries, ...translation } = vi.hoisted(() => ({
+const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, listDrafts, cancelSend, newReply, summaries, ...translation } = vi.hoisted(() => ({
   summaries: {
     summary: vi.fn(async (_id: string, _text: string | null): Promise<unknown> => ({ kind: 'none' })),
     summarize: vi.fn(),
@@ -14,6 +14,8 @@ const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, newR
   translationSettings: vi.fn(async () => ({ target: null, languages: { de: 'never' } })),
   setTranslationSettings: vi.fn(async () => {}),
   draftOfMessage: vi.fn(),
+  listDrafts: vi.fn(async (): Promise<unknown[]> => []),
+  cancelSend: vi.fn(async () => true),
   newReply: vi.fn(),
   openLink: vi.fn(),
   getThread: vi.fn(),
@@ -24,10 +26,11 @@ const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, newR
 }));
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
-  api: { getThread, loadBody, markRead, act, star, allowSender: vi.fn(), openLink, draftOfMessage, newReply, ...summaries, ...translation },
+  api: { getThread, loadBody, markRead, act, star, allowSender: vi.fn(), openLink, draftOfMessage, listDrafts, cancelSend, newReply, ...summaries, ...translation },
 }));
 
 import { get } from 'svelte/store';
+import ConfirmDialog from './ConfirmDialog.svelte';
 import { emptyDraft } from './compose';
 import { composer } from './composeStore';
 import ThreadView from './ThreadView.svelte';
@@ -256,6 +259,17 @@ test('draft_in_a_thread_can_be_edited_and_is_not_replied_to', async () => {
   await fireEvent.click(screen.getByRole('button', { name: strings.editDraft }));
   await flush();
   expect(draftOfMessage).toHaveBeenCalledWith('21');
+  expect(get(composer)?.draft.id).toBe('5');
+  composer.set(null);
+  // One that waits for its time is taken back first, after a yes.
+  render(ConfirmDialog);
+  listDrafts.mockResolvedValueOnce([{ id: '5', sendAt: 4_102_444_800, outboxId: '9' }]);
+  await fireEvent.click(screen.getByRole('button', { name: strings.editDraft }));
+  await flush();
+  expect(get(composer)).toBeNull();
+  await fireEvent.click(within(screen.getByRole('alertdialog')).getByText(strings.sendLater.edit));
+  await flush();
+  expect(cancelSend).toHaveBeenCalledWith('9');
   expect(get(composer)?.draft.id).toBe('5');
   composer.set(null);
   await fireEvent.click(screen.getByRole('button', { name: /^Reply to / }));

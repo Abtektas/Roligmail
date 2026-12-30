@@ -13,7 +13,7 @@ use roligmail_core::service;
 use roligmail_core::service::ThreadDetail;
 use roligmail_core::smime::Trust;
 use roligmail_core::store::{
-    Action, Category, Flags, MessageSummary, Scope, Sender, ThreadCursor, ThreadSummary,
+    Action, Category, Flags, MessageSummary, Scheduled, Scope, Sender, ThreadCursor, ThreadSummary,
     Unfinished, View,
 };
 use serde::{Deserialize, Serialize};
@@ -736,10 +736,14 @@ pub struct DraftSummaryDto {
     pub synced: bool,
     /// Why Gmail refused it.
     pub sync_error: Option<String>,
+    /// When it goes out, if the user chose a time.
+    pub send_at: Option<i64>,
+    /// Stops that send.
+    pub outbox_id: Option<RowId>,
 }
 
 impl DraftSummaryDto {
-    pub fn new(account: AccountNo, d: Draft, sync: DraftSync) -> Self {
+    pub fn new(account: AccountNo, d: Draft, sync: DraftSync, send: Option<Scheduled>) -> Self {
         DraftSummaryDto {
             account,
             id: d.id.map(|i| InAccount::new(account, i.0)),
@@ -753,6 +757,8 @@ impl DraftSummaryDto {
             local: d.encrypt,
             synced: sync.synced,
             sync_error: sync.error,
+            send_at: send.map(|s| s.at),
+            outbox_id: send.map(|s| InAccount::new(account, s.id.0)),
         }
     }
 }
@@ -777,6 +783,7 @@ mod tests {
     }
 
     use super::*;
+    use roligmail_core::store::OutboxId;
 
     const ACTIONS: [(&str, ActionName, Action); 10] = [
         ("archive", ActionName::Archive, Action::Archive),
@@ -923,7 +930,17 @@ mod tests {
             synced: true,
             ..Default::default()
         };
-        let json = serde_json::to_value(DraftSummaryDto::new(second(), draft(), sync)).unwrap();
+        let send = Scheduled {
+            id: OutboxId(7),
+            draft_id: DraftId(5),
+            at: 1_700,
+        };
+        let row = DraftSummaryDto::new(second(), draft(), sync, Some(send));
+        let json = serde_json::to_value(row).unwrap();
+        assert_eq!(
+            (&json["sendAt"], &json["outboxId"]),
+            (&1_700.into(), &"2-7".into())
+        );
         assert_eq!(json["id"], "2-5");
         assert_eq!(json["subject"], "Re: hi");
         assert_eq!(json["to"][0], "Ali <ali@x.com>");

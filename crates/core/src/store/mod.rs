@@ -14,7 +14,7 @@ mod translations;
 pub use certs::KnownCert;
 pub use draft_sync::{DraftMessage, LinkedDraft, PendingUpload, RemoteDraft, TrashDue};
 pub use ops::*;
-pub use outbox::{OutboxId, OutboxRow};
+pub use outbox::{OutboxId, OutboxRow, Scheduled};
 pub use threads::{Category, InboxMessage, ThreadCursor, ThreadSummary, View};
 
 use crate::blobs::{BlobHash, BlobStore};

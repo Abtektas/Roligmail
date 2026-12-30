@@ -166,7 +166,7 @@ fn other(n: u32) -> u32 {
 /// Sends a mail that is neither signed nor encrypted.
 fn send(w: &Window, id: RowId, rev: i64) -> Result<(RowId, i64), String> {
     let key = crate::smime::Key::default();
-    tauri::async_runtime::block_on(c::send(w.state(), w.get(), id, rev, false, key))
+    tauri::async_runtime::block_on(c::send(w.state(), w.get(), id, rev, false, None, key))
 }
 
 #[test]
@@ -359,6 +359,29 @@ fn a_draft_is_kept_and_sent_in_its_account() {
     assert!(c::cancel_send(w.state(), out).unwrap());
     assert_eq!(w.drafts(2), ["Draft of 2"]);
     assert!(w.drafts(1).is_empty(), "still queued");
+}
+
+#[test]
+fn a_scheduled_mail_is_listed_and_stopped_in_its_account() {
+    let w = Window::new();
+    let ids = [1, 2].map(|n| w.draft(n).id.unwrap());
+    let at = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64 + 3600;
+    let send = |at| {
+        let key = crate::smime::Key::default();
+        let send = c::send(w.state(), w.get(), ids[1], 1, false, Some(at), key);
+        tauri::async_runtime::block_on(send)
+    };
+    assert!(send(at - 3600).is_err(), "not ahead");
+    let (out, _) = send(at).unwrap();
+    let rows = |n| {
+        let rows = c::list_drafts(w.state(), no(n)).unwrap();
+        let row = |r: dto::DraftSummaryDto| (r.id.unwrap(), r.send_at, r.outbox_id);
+        rows.into_iter().map(row).collect::<Vec<_>>()
+    };
+    assert_eq!(rows(1), [(ids[0], None, None)]);
+    assert_eq!(rows(2), [(ids[1], Some(at), Some(out))]);
+    assert!(c::cancel_send(w.state(), out).unwrap());
+    assert_eq!(rows(2), [(ids[1], None, None)]);
 }
 
 #[test]

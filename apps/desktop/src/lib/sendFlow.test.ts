@@ -137,3 +137,20 @@ test('reopened_draft_keeps_quote_out_of_editor', () => {
   openComposer(d({ kind: 'reply', html: '<p>typed</p>' + quote }));
   expect(get(composer)?.quote).toBe(quote);
 });
+
+test('send_later_queues_for_the_chosen_time', async () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 29, 9) });
+  const send = vi.spyOn(api, 'send').mockResolvedValue(['77', 10]);
+  render(Toast);
+  render(ComposeHost);
+  openComposer(d({ subject: 'party' }));
+  await flush();
+  await fireEvent.click(screen.getByLabelText(strings.sendLater.title));
+  await flush();
+  await fireEvent.click(screen.getByText(strings.sendLater.tomorrow));
+  await flush();
+  const at = new Date(2026, 11, 30, 8).getTime() / 1000;
+  expect(send).toHaveBeenCalledWith('5', expect.anything(), false, expect.anything(), at);
+  expect(get(composer)).toBeNull();
+  expect(screen.getByText(strings.sendLater.toast('Tomorrow, 08:00'))).toBeTruthy();
+});

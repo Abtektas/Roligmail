@@ -133,7 +133,7 @@
   async function countDrafts() {
     const at = place;
     const { drafts } = await draftsOf(shownNumbers);
-    if (at === place) draftCount = drafts?.length ?? 0;
+    if (at === place) draftCount = drafts?.filter((d) => !d.sendAt).length ?? 0;
   }
 
   function clearSearch() {
