@@ -11,6 +11,7 @@ import App from './App.svelte';
 import { api, onEvent, type Appearance, type Thread } from './lib/api';
 import { appearance } from './lib/appearance';
 import { defaults } from './lib/settings/testSettings';
+import { linux } from './lib/platform';
 import { strings } from './lib/strings';
 
 const look: Appearance = { theme: 'system', density: 'comfortable', textSize: 'normal', mailWidth: 'comfortable' };
@@ -477,6 +478,30 @@ describe('labels', () => {
     expect(setLabel()).toHaveBeenLastCalledWith('1', 'Bills', true);
   });
 
+  test('a_label_goes_on_all_picked_mails', async () => {
+    vi.spyOn(api, 'labels').mockResolvedValue(['Bills', 'Work']);
+    vi.spyOn(api, 'getThread').mockImplementation(async (id) => {
+      const t = withMessage(id);
+      return { ...t, messages: t.messages.map((m) => ({ ...m, labels: id === '1-1' ? ['Bills', 'Work'] : ['Work'] })) };
+    });
+    vi.mocked(api.listThreads).mockResolvedValue([1, 2].map((i) => ({ ...mail(i), thrid: `1-${i}` })));
+    render(App);
+    await flush();
+    for (const i of [1, 2]) await fireEvent.click(row(i), { ctrlKey: true, metaKey: !linux });
+    await fireEvent.contextMenu(row(2));
+    await flush();
+    await fireEvent.click(screen.getByRole('menuitem', { name: strings.labels.set }));
+    await flush();
+    expect(screen.getByText(strings.many.some)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('option', { name: /^Bills/ }));
+    await flush();
+    expect(setLabel().mock.calls).toEqual([
+      ['1-1', 'Bills', true],
+      ['1-2', 'Bills', true],
+    ]);
+    expect(screen.getByText(strings.many.on('Bills', 2))).toBeTruthy();
+  });
+
   test('a_label_gets_another_name_or_goes', async () => {
     const rename = vi.spyOn(api, 'renameLabel').mockRejectedValueOnce('refused: there is a label with this name').mockResolvedValue('Money/Bills');
     const remove = vi.spyOn(api, 'deleteLabel').mockResolvedValue();
@@ -625,4 +650,46 @@ test('the_snoozed_view_says_when_mail_comes_back_and_can_stop_it', async () => {
   await fireEvent.click(screen.getByText(strings.snooze.stop));
   await flush();
   expect(api.snooze).toHaveBeenLastCalledWith('1', null);
+});
+
+test('several_mails_are_picked_and_archived_with_one_undo', async () => {
+  const act = vi.spyOn(api, 'act').mockImplementation(async (id) => [`1-9${id}`]);
+  const undo = vi.spyOn(api, 'undo').mockResolvedValue();
+  vi.mocked(api.listThreads).mockResolvedValue([1, 2, 3, 4, 5].map(mail));
+  render(App);
+  await flush();
+  await fireEvent.click(row(2), { ctrlKey: true, metaKey: !linux });
+  await fireEvent.click(row(4), { shiftKey: true });
+  await flush();
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(strings.many.picked(3));
+  expect(title()).toBeUndefined();
+  // A click on one takes it out again.
+  await fireEvent.click(row(3), { ctrlKey: true, metaKey: !linux });
+  await fireEvent.click(document.querySelector('.head')!.querySelector(`[title="${strings.actionTips.archive}"]`)!);
+  await flush();
+  expect(act.mock.calls).toEqual([
+    ['2', 'mail', 'archive'],
+    ['4', 'mail', 'archive'],
+  ]);
+  expect([screen.queryByText('Sender 2'), screen.queryByText('Sender 4')]).toEqual([null, null]);
+  expect(screen.getByText(strings.many.done.archive(2))).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(strings.views.inbox);
+  await fireEvent.click(screen.getByRole('button', { name: strings.undo }));
+  expect(undo).toHaveBeenCalledExactlyOnceWith(['1-92', '1-94']);
+});
+
+test('keys_pick_mails_and_escape_lets_them_go', async () => {
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+  render(App);
+  await flush();
+  await fireEvent.keyDown(window, { key: 'ArrowDown' });
+  await fireEvent.keyDown(window, { key: 'x' });
+  await flush();
+  expect(heading()).toBe(strings.many.picked(1));
+  await fireEvent.keyDown(window, { key: 'a', ctrlKey: linux, metaKey: !linux });
+  await flush();
+  expect(heading()).not.toBe(strings.many.picked(1));
+  await fireEvent.keyDown(window, { key: 'Escape' });
+  await flush();
+  expect(heading()).toBe(strings.views.inbox);
 });

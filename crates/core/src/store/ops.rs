@@ -476,7 +476,7 @@ pub(super) struct UndoEntry {
     label: Option<String>,
 }
 
-const UNDO_LOG_MAX: usize = 32;
+const UNDO_LOG_MAX: usize = 2000;
 
 fn inverse(kind: OpKind) -> Option<OpKind> {
     Some(match kind {

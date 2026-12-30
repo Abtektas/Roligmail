@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { accounts } from './accounts';
-import { actionError, failureText } from './actions';
+import { forEach, type Mail } from './actions';
 import { accountOf, api, type AccountNo, type Id } from './api';
 import { strings } from './strings';
 import { showToast } from './toast';
@@ -52,28 +52,30 @@ export const canLabel = (thrid: Id) => get(accounts).some((a) => a.number === ac
 /** Whether this conversation can be moved to a folder: at Microsoft. */
 export const canMove = (thrid: Id) => get(accounts).some((a) => a.number === accountOf(thrid) && !a.labels);
 
-/** Moves it and says so, with Undo. True if it was moved. */
-export async function moveTo(thrid: Id, folder: string, title: string, subject: string): Promise<boolean> {
-  try {
-    const token = await api.moveToFolder(thrid, folder);
-    showToast(token.length ? strings.folders.moved(title) : strings.folders.there(title), token.length ? token : null);
-    return token.length > 0;
-  } catch {
-    actionError.set({ text: failureText('move', subject) });
-    return false;
-  }
+/** Moves them and says so, with Undo. Returns those that were moved. */
+export async function moveTo(mails: Mail[], folder: string, title: string): Promise<Id[]> {
+  const moved: Id[] = [];
+  const { done, changed, token } = await forEach(mails, 'move', async (id) => {
+    const ops = await api.moveToFolder(id, folder);
+    if (ops.length) moved.push(id);
+    return ops;
+  });
+  if (changed > 1) showToast(strings.many.moved(title, changed), token);
+  else if (changed) showToast(strings.folders.moved(title), token);
+  else if (done.length) showToast(strings.folders.there(title), null);
+  return moved;
 }
 
 /** Makes the folder first. */
-export async function moveToNew(thrid: Id, name: string, subject: string): Promise<boolean> {
+export async function moveToNew(mails: Mail[], name: string): Promise<Id[]> {
   let folder: string;
   try {
-    folder = await api.createFolder(accountOf(thrid), name);
+    folder = await api.createFolder(accountOf(mails[0].thrid), name);
   } catch (e) {
     showToast(strings.folders.createFailed(name, reason(e)), null);
-    return false;
+    return [];
   }
-  return moveTo(thrid, folder, folder, subject);
+  return moveTo(mails, folder, folder);
 }
 
 /** What the labels of an account are called: at Microsoft they are folders. */
@@ -83,11 +85,9 @@ export const wording = (labels: boolean) => (labels ? strings.labels : strings.f
 export const reason = (e: unknown) => String(e).replace(/^(refused|rejected by server|imap error): /, '');
 
 /** Says what happened, with Undo. */
-export async function setLabel(thrid: Id, name: string, on: boolean, subject: string) {
-  try {
-    const token = await api.setLabel(thrid, name, on);
-    if (token.length) showToast(on ? strings.labels.on(name) : strings.labels.off(name), token);
-  } catch {
-    actionError.set({ text: failureText(on ? 'label' : 'unlabel', subject) });
-  }
+export async function setLabel(mails: Mail[], name: string, on: boolean) {
+  const { changed, token } = await forEach(mails, on ? 'label' : 'unlabel', (id) => api.setLabel(id, name, on));
+  if (!changed) return;
+  const [one, many] = on ? [strings.labels.on, strings.many.on] : [strings.labels.off, strings.many.off];
+  showToast(changed === 1 ? one(name) : many(name, changed), token);
 }

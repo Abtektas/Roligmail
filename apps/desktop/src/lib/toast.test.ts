@@ -29,6 +29,13 @@ test('undo_calls_api_once', async () => {
   expect(get(toastState)).toBeNull();
 });
 
+test('each_account_undoes_its_own', async () => {
+  const undo = vi.spyOn(api, 'undo').mockResolvedValue(undefined);
+  showToast('A', ['1-5', '2-7', '1-6']);
+  await undoLatest();
+  expect(undo.mock.calls).toEqual([[['1-5', '1-6']], [['2-7']]]);
+});
+
 test('rejected_undo_sets_action_error', async () => {
   actionError.set(null);
   vi.spyOn(api, 'undo').mockRejectedValue(new Error('busy'));

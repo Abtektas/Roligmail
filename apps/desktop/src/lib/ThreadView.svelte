@@ -233,6 +233,8 @@
   /** Mail in Spam and Trash gets no star. */
   const stars = $derived((scope ?? thread?.scope) === 'mail');
 
+  /** This one, for the dialogs that take several. */
+  const mails = $derived([{ thrid, subject: thread?.subject ?? '' }]);
   const labels = $derived([...new Set(thread?.messages.flatMap((m) => m.labels))].sort((a, b) => a.localeCompare(b)));
   /** Nor a label. */
   const labelled = $derived(stars && canLabel(thrid));
@@ -360,7 +362,7 @@
               {#if paint($labelColours, [accountOf(thrid)], name)}<span class="colour" style:background={paint($labelColours, [accountOf(thrid)], name)}></span>{/if}
               <bdi>{name}</bdi>
               {#if labelled}
-                <button title={strings.labels.remove(name)} aria-label={strings.labels.remove(name)} onclick={() => setLabel(thrid, name, false, thread?.subject || strings.noSubject)}>
+                <button title={strings.labels.remove(name)} aria-label={strings.labels.remove(name)} onclick={() => setLabel(mails, name, false)}>
                   <Icon name="close" />
                 </button>
               {/if}
@@ -520,15 +522,15 @@
 {/if}
 
 {#if moving}
-  <FolderPicker {thrid} subject={thread?.subject || strings.noSubject} onmoved={(id) => id === thrid && onclose()} onclose={() => (moving = false)} />
+  <FolderPicker {mails} onmoved={(ids) => ids.includes(thrid) && onclose()} onclose={() => (moving = false)} />
 {/if}
 
 {#if snoozing}
-  <SnoozeDialog {thrid} onsnoozed={(id) => id === thrid && onclose()} onclose={() => (snoozing = false)} />
+  <SnoozeDialog {mails} onsnoozed={(ids) => ids.includes(thrid) && onclose()} onclose={() => (snoozing = false)} />
 {/if}
 
 {#if labelling}
-  <LabelPicker {thrid} subject={thread?.subject || strings.noSubject} onclose={() => (labelling = false)} />
+  <LabelPicker {mails} onclose={() => (labelling = false)} />
 {/if}
 
 <style>

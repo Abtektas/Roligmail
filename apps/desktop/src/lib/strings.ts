@@ -581,6 +581,30 @@ export const strings = {
   riskyTitle: 'Open this file?',
   riskyBody: (name: string) =>
     `${name} is not a common document or picture. It may run a program, change a setting or open a website. Open it only if you expected it from this sender.`,
+  /** Of several conversations at once. */
+  many: {
+    picked: (n: number) => `${n} selected`,
+    isPicked: 'Selected',
+    pick: 'Select',
+    unpick: 'Take out of the selection',
+    clear: 'Clear the selection',
+    more: 'More actions',
+    deleteTitle: (n: number) => `Delete ${n} conversations forever?`,
+    failed: (action: string, n: number) => `Couldn't ${action} ${n} of the conversations. Nothing changed for them.`,
+    done: {
+      archive: (n: number) => `${n} conversations archived.`,
+      trash: (n: number) => `${n} conversations moved to Trash.`,
+      spam: (n: number) => `${n} conversations marked as spam.`,
+      restore: (n: number) => `${n} conversations restored.`,
+      not_spam: (n: number) => `${n} conversations moved to Inbox.`,
+      unstar: (n: number) => `Star removed from ${n} conversations.`,
+    },
+    on: (name: string, n: number) => `Label “${name}” added to ${n} conversations.`,
+    off: (name: string, n: number) => `Label “${name}” removed from ${n} conversations.`,
+    some: 'On some of them',
+    moved: (name: string, n: number) => `${n} conversations moved to “${name}”.`,
+    snoozed: (n: number, when: string) => `${n} conversations snoozed. Back in the Inbox: ${when}.`,
+  },
   toasts: {
     archive: 'Conversation archived.',
     trash: 'Conversation moved to Trash.',
