@@ -87,7 +87,9 @@ Planned features and jobs to pick up are in the roadmap, under
   own keys for the PIN, and mail from or to Outlook.
 - Linux: sign-in, sync and sending with a real account, attachments, Wayland, a
   tray in GNOME or KDE, KWallet, waking from sleep, an ARM computer, and other
-  distributions than Ubuntu 24.04.
+  distributions than Ubuntu 24.04. The AppImage started in a virtual screen on
+  Ubuntu 24.04 up to the sign-in; notifications, links and files opened from it
+  were not tried, nor was a desktop of another distribution.
 - Translations and summaries on Linux with mails of other people, with a graphics
   card, and on a computer with little memory. Installing the model on an ARM
   computer, and into an Ollama that the user installed.
@@ -139,7 +141,7 @@ Planned features and jobs to pick up are in the roadmap, under
   accounts together.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.
-- Windows, and Linux packages other than the `.deb`.
+- Windows, and Linux packages other than the `.deb` and an AppImage.
 - New versions of the llama.cpp that Roligmail installed come only with a new version
   of Roligmail, and after a click in Settings.
 - A one-week trial without Gmail in the browser, the exit criterion of F4 in the
@@ -214,6 +216,18 @@ Apple: choose **Open Anyway** in System Settings → Privacy & Security.
 sudo apt install ./Roligmail_*_amd64.deb
 ```
 
+**Other Linux with glibc 2.35 or later (x86-64), for example Fedora, openSUSE,
+Arch and Debian 12.** From the first release after 0.2.0 there is an AppImage.
+Make it executable and start it:
+
+```sh
+chmod +x Roligmail_*_amd64.AppImage
+./Roligmail_*_amd64.AppImage
+```
+
+It brings WebKit along. It needs FUSE, which most desktops have; without it, set
+`APPIMAGE_EXTRACT_AND_RUN=1`.
+
 ## Signing in
 
 **With an app password.** This is the short way and needs no Google Cloud
@@ -284,6 +298,10 @@ What to install first is in [CONTRIBUTING.md](CONTRIBUTING.md#requirements).
 ```sh
 (cd apps/desktop && npm ci && npm run tauri build -- --bundles deb)
 ```
+
+`sh scripts/appimage.sh` makes an AppImage of the current commit in
+`target/appimage/`. It needs Docker, because it builds in an older Ubuntu so that
+the result also runs on older systems.
 
 For encrypted mail install OpenSC (`opensc`). Roligmail finds its library by
 itself; another PKCS#11 library is chosen in Settings, Encryption.
