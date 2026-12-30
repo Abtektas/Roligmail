@@ -140,6 +140,45 @@ impl Graph {
         self.request(method, url, &body, timeout).await
     }
 
+    /// Like [`Graph::send`], for a body that holds a whole file.
+    pub async fn send_mail(&self, method: Method, url: Url, body: Body) -> Result<Reply> {
+        self.request(method, url, &body, MAIL_TIMEOUT).await
+    }
+
+    /// Where a file goes in pieces. It is another server, and the address has a
+    /// token of its own.
+    pub fn upload_url(&self, link: &str) -> Result<Url> {
+        Url::parse(link)
+            .ok()
+            .filter(|u| u.scheme() == "https" || u.origin() == self.base.origin())
+            .ok_or_else(|| CoreError::Imap("Microsoft Graph: no address for a file".into()))
+    }
+
+    /// Sends the bytes from `start` of a file of `total` bytes. Without the
+    /// token of the account, which is not for that server.
+    pub async fn put_piece(
+        &self,
+        to: &Url,
+        piece: &[u8],
+        start: usize,
+        total: usize,
+    ) -> Result<Reply> {
+        let range = format!("bytes {start}-{}/{total}", start + piece.len() - 1);
+        let answer = self
+            .http
+            .put(to.clone())
+            .timeout(MAIL_TIMEOUT)
+            .header("Content-Type", "application/octet-stream")
+            .header("Content-Range", range)
+            .body(piece.to_vec())
+            .send()
+            .await
+            .map_err(lost)?;
+        let status = answer.status();
+        let body = answer.bytes().await.map_err(lost)?.to_vec();
+        Ok(Reply { status, body })
+    }
+
     async fn request(
         &self,
         method: Method,
