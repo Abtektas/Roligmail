@@ -13,6 +13,7 @@
   import SendLater from './SendLater.svelte';
   import { formatSize } from './format';
   import { linux } from './platform';
+  import { smallerImage } from './smallerImage';
   import { CANCELLED, explain, withCard } from './smime';
   import { strings } from './strings';
   import { showToast } from './toast';
@@ -258,7 +259,7 @@
   async function addImages(pasted: File[]) {
     for (const file of pasted) {
       try {
-        const image = await api.addInlineImage(draft.account, new Uint8Array(await file.arrayBuffer()));
+        const image = await api.addInlineImage(draft.account, new Uint8Array(await (await smallerImage(file)).arrayBuffer()));
         const src = `cid:${image.contentId}`;
         add([image]);
         // The window loads the picture from the saved draft.
