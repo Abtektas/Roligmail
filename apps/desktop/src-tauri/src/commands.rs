@@ -14,6 +14,7 @@ use crate::{summary, tray};
 use roligmail_core::accounts::{self, AccountNo, InAccount};
 use roligmail_core::auth::KeychainStore;
 use roligmail_core::compose::DraftId;
+use roligmail_core::invite::Answer;
 use roligmail_core::lock::private_dir;
 use roligmail_core::merge;
 use roligmail_core::mime::{Disposition, PartInfo};
@@ -555,6 +556,7 @@ pub async fn load_body(
         security: security.map(Into::into),
         // Only an extra: the mail shows without it.
         unsubscribe: svc.unsubscribe_way(id).unwrap_or_default(),
+        invite: svc.invitation(id).unwrap_or_default(),
     })
 }
 
@@ -563,6 +565,18 @@ pub async fn load_body(
 pub async fn unsubscribe(state: State<'_, AppState>, msgid: MailId) -> CmdResult<()> {
     let (svc, id) = of(&state, msgid)?;
     svc.unsubscribe(id).await.map_err(err)
+}
+
+/// The mail that answers an invitation, saved as a draft. The window sends it.
+#[tauri::command]
+pub fn answer_invitation(
+    state: State<'_, AppState>,
+    msgid: MailId,
+    answer: Answer,
+) -> CmdResult<dto::DraftDto> {
+    let (svc, id) = of(&state, msgid)?;
+    let draft = svc.answer_invitation(id, answer).map_err(err)?;
+    Ok(dto::DraftDto::new(msgid.account, draft))
 }
 
 /// "Always show images" from this address or domain, in the account of the

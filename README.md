@@ -33,6 +33,8 @@ so reading, searching and moving between messages never waits on the network.
 - Warning when a link's text and target differ.
 - Leaving a mailing list with a button over its mail, if the mail says how: with one
   request, on a page of the sender, or by a mail.
+- Invitations to a meeting: the mail shows when and where it is, in your time zone, and
+  you accept, decline or say maybe with one click. Roligmail has no calendar of its own.
 - Open and save attachments, with a warning for executable files.
 - Search on this Mac with highlighting, and the search of the mail server.
 - Archive, delete, spam, restore, delete forever, read/unread and stars, with
@@ -124,6 +126,9 @@ Planned features and jobs to pick up are in the roadmap, under
   The tests ran against a made-up server.
 - Sending at a chosen time, with a real account.
 - Snoozing with a real account.
+- Invitations: files that Outlook, Google Calendar or others really send, and whether
+  their calendars take the answer. An answer stays marked after a restart at Gmail
+  only, not at Microsoft 365.
 - Actions on many conversations at once, with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.

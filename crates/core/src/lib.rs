@@ -11,6 +11,7 @@ pub mod error;
 pub mod events;
 pub mod filters;
 pub mod gmail;
+pub mod invite;
 pub mod language;
 pub mod llama;
 pub mod local_model;

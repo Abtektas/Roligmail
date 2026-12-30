@@ -1,7 +1,7 @@
 //! Gmail over IMAP: the operations sync needs, and the real session.
 
 pub mod labels;
-mod parse;
+pub(crate) mod parse;
 pub(crate) use parse::{format_mailbox, is_plain_address, read_sender, trusted_sender};
 mod patience;
 mod session;

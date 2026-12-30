@@ -11,6 +11,7 @@
   import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
   import FolderPicker from './FolderPicker.svelte';
+  import InviteCard from './InviteCard.svelte';
   import LabelPicker from './LabelPicker.svelte';
   import { labelColours, paint } from './labelColours';
   import { canLabel, canMove, setLabel } from './labels';
@@ -429,6 +430,7 @@
                 {#if security}
                   <SecurityBar msgid={m.msgid} {security} onchange={() => load(m.msgid)} />
                 {/if}
+                {#if body.info.invite}<InviteCard msgid={m.msgid} invite={body.info.invite} />{/if}
                 {#if !security || security.open}
                   {#if !m.draft && !body.info.spam}
                     <!-- A translation does not send its text: only a kept summary can come then. -->

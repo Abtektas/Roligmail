@@ -188,6 +188,7 @@ fn main() {
             commands::mark_read,
             commands::load_body,
             commands::unsubscribe,
+            commands::answer_invitation,
             commands::allow_sender,
             commands::open_link,
             commands::open_attachment,

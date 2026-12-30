@@ -714,6 +714,70 @@ async fn a_scheduled_mail_goes_out_at_its_time_with_that_date() {
 }
 
 #[tokio::test]
+async fn an_invitation_is_answered_with_a_mail_to_the_organizer() {
+    use roligmail_core::invite::{Answer, Kind};
+    let dir = tempfile::tempdir().unwrap();
+    let mut fake = mailbox();
+    let invitation = "From: Ada <ada@example.com>\r\nMessage-ID: <cal-9@example.com>\r\n\
+        Subject: Lunch\r\nMIME-Version: 1.0\r\n\
+        Content-Type: text/calendar; charset=utf-8; method=REQUEST\r\n\r\n\
+        BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:9@example.com\r\n\
+        DTSTART:20261211T100000Z\r\nSUMMARY:Lunch & <b>talk</b>\r\n\
+        ORGANIZER;CN=Ada:mailto:ada@example.com\r\nATTENDEE:mailto:user@example.com\r\n\
+        END:VEVENT\r\nEND:VCALENDAR\r\n";
+    fake.add(meta(90, 90, 90, Flags::empty(), &["\\Inbox"]));
+    fake.set_raw(90, invitation.into());
+    fake.add_to(
+        roligmail_core::gmail::SpecialUse::Junk,
+        meta(91, 91, 91, Flags::empty(), &[]),
+    );
+    fake.set_raw(91, invitation.into());
+    let smtp = FakeSmtp::new();
+    let svc = service(&dir, &fake).with_smtp(Arc::new(smtp.clone()));
+    svc.sync_once().await.unwrap();
+    assert_eq!(svc.invitation(90).unwrap(), None, "not downloaded");
+    for id in [90, 91] {
+        svc.get_message_body(id).await.unwrap();
+    }
+    assert_eq!(svc.invitation(91).unwrap(), None, "spam");
+    assert!(svc.answer_invitation(91, Answer::Accepted).is_err());
+    let invite = svc.invitation(90).unwrap().unwrap();
+    assert_eq!((invite.kind, invite.answer), (Kind::Invitation, None));
+
+    let draft = svc.answer_invitation(90, Answer::Accepted).unwrap();
+    assert_eq!(
+        draft.html,
+        "<p>Accepted: Lunch &amp; &lt;b&gt;talk&lt;/b&gt;</p>"
+    );
+    svc.send(draft.id.unwrap(), draft.rev, false, 0).unwrap();
+    assert_eq!(svc.send_due(now() + 1).await.unwrap(), 1);
+    let sent = smtp.sent().pop().unwrap();
+    assert_eq!(sent.rcpt, ["ada@example.com"]);
+    let raw = String::from_utf8(sent.raw).unwrap();
+    assert!(raw.contains("In-Reply-To: <cal-9@example.com>"), "{raw}");
+
+    // The sent mail comes back with the next sync, and with it the answer.
+    for (id, from, subject, labels) in [
+        (92, "Eve <eve@example.com>", "Declined: Lunch", "\\Inbox"),
+        (93, "user@example.com", "Declined: Lunch", "\\Draft"),
+    ] {
+        let mut m = meta(id, id, id as i64, Flags::SEEN, &[labels]);
+        (m.from, m.subject) = (from.into(), subject.into());
+        m.in_reply_to = Some("cal-9@example.com".into());
+        fake.add(m);
+    }
+    svc.sync_once().await.unwrap();
+    assert_eq!(svc.invitation(90).unwrap().unwrap().answer, None);
+    let mut mine = meta(94, 94, 94, Flags::SEEN, &["\\Sent"]);
+    (mine.from, mine.subject) = ("Me <user@example.com>".into(), draft.subject);
+    mine.in_reply_to = Some("cal-9@example.com".into());
+    fake.add(mine);
+    svc.sync_once().await.unwrap();
+    let answer = svc.invitation(90).unwrap().unwrap().answer;
+    assert_eq!(answer, Some(Answer::Accepted));
+}
+
+#[tokio::test]
 async fn cancel_send_brings_draft_back() {
     let dir = tempfile::tempdir().unwrap();
     let fake = mailbox();

@@ -3,6 +3,7 @@
 use super::prefill::{addr_key, clean_with_cids};
 use super::{AttachmentRef, Draft, mail_text};
 use crate::blobs::BlobStore;
+use crate::invite;
 use crate::{CoreError, Result};
 use mail_builder::MessageBuilder;
 use mail_builder::headers::address::Address;
@@ -64,7 +65,7 @@ pub fn build(draft: &Draft, from: &str, blobs: &BlobStore, now: i64) -> Result<B
         return Err(ComposeError::NoRecipients.into());
     }
 
-    let (msg, message_id) = message(draft, from, [&to, &cc], blobs, now)?;
+    let (msg, message_id) = message(draft, from, [&to, &cc], blobs, now, true)?;
     let raw = msg.write_to_vec()?;
     if raw.len() > MAX_SEND_BYTES {
         return Err(ComposeError::TooLarge { bytes: raw.len() }.into());
@@ -85,7 +86,7 @@ pub fn build_draft(draft: &Draft, from: &str, blobs: &BlobStore, now: i64) -> Re
         list.iter().filter_map(|s| parse_address(s)).collect()
     };
     let (to, cc, bcc) = (valid(&draft.to), valid(&draft.cc), valid(&draft.bcc));
-    let (mut msg, message_id) = message(draft, from, [&to, &cc], blobs, now)?;
+    let (mut msg, message_id) = message(draft, from, [&to, &cc], blobs, now, false)?;
     if !bcc.is_empty() {
         msg = msg.bcc(addresses(&bcc));
     }
@@ -97,13 +98,14 @@ pub fn build_draft(draft: &Draft, from: &str, blobs: &BlobStore, now: i64) -> Re
 }
 
 /// The message with everything but Bcc, and its Message-ID in angle
-/// brackets.
+/// brackets. `out`: it goes to its recipients.
 fn message<'a>(
     draft: &'a Draft,
     from: &str,
     [to, cc]: [&[(String, String)]; 2],
     blobs: &BlobStore,
     now: i64,
+    out: bool,
 ) -> Result<(MessageBuilder<'a>, String)> {
     let from = draft.from.as_deref().unwrap_or(from);
     let from = parse_address(from).ok_or_else(|| ComposeError::BadAddress(from.to_owned()))?;
@@ -144,13 +146,15 @@ fn message<'a>(
             msg = msg.references(ids);
         }
     }
-    Ok((msg.body(body(draft, text, blobs)?), format!("<{id}>")))
+    Ok((msg.body(body(draft, text, blobs, out)?), format!("<{id}>")))
 }
 
 /// `mixed(related(alternative(text, html), cid images), files)`, without
 /// the levels that would hold a single part. An inline image the HTML no
-/// longer shows was removed by the user and is left out.
-fn body<'a>(draft: &'a Draft, text: String, blobs: &BlobStore) -> Result<MimePart<'a>> {
+/// longer shows was removed by the user and is left out. In a mail that goes
+/// `out`, the answer to an invitation is a third alternative: calendars look
+/// for it there. In a draft it stays a file, so that it comes back as one.
+fn body<'a>(draft: &'a Draft, text: String, blobs: &BlobStore, out: bool) -> Result<MimePart<'a>> {
     let part = |a: &'a AttachmentRef| -> Result<MimePart<'a>> {
         let bytes = blobs
             .get(&a.blob)
@@ -166,17 +170,31 @@ fn body<'a>(draft: &'a Draft, text: String, blobs: &BlobStore) -> Result<MimePar
         })
     };
     let shown = clean_with_cids(&draft.html).1;
-    let mut body = MimePart::new(
-        "multipart/alternative",
-        vec![
-            MimePart::new("text/plain", text),
-            MimePart::new("text/html", draft.html.as_str()),
-        ],
-    );
+    let mut texts = vec![
+        MimePart::new("text/plain", text),
+        MimePart::new("text/html", draft.html.as_str()),
+    ];
+    let mut answer = None;
+    for a in draft.attachments.iter().filter(|_| out) {
+        if a.mime == invite::MIME && answer.is_none() {
+            let bytes = blobs
+                .get(&a.blob)
+                .map_err(|_| ComposeError::MissingAttachment(a.name.clone()))?;
+            if invite::is_reply(&bytes) {
+                let kind = ContentType::new(invite::MIME)
+                    .attribute("method", "REPLY")
+                    .attribute("charset", "utf-8");
+                texts.push(MimePart::new(kind, bytes));
+                answer = Some(a);
+            }
+        }
+    }
+    let mut body = MimePart::new("multipart/alternative", texts);
     for (kind, inline) in [("multipart/related", true), ("multipart/mixed", false)] {
         let parts = draft
             .attachments
             .iter()
+            .filter(|a| answer != Some(*a))
             .filter(|a| match &a.content_id {
                 Some(cid) => inline && shown.contains(cid),
                 None => !inline,

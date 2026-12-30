@@ -1,7 +1,7 @@
 import { MONTHS } from './format';
 import { strings } from './strings';
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Local time of day, in minutes. */
 const MORNING = 8 * 60;
