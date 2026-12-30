@@ -17,6 +17,7 @@ use crate::compose::{AttachmentRef, Draft, DraftId, DraftKind, DraftSync, SavedD
 use crate::events::{CoreEvent, EventBus, SyncHealth};
 use crate::filters::{self, Filter};
 use crate::gmail::{GmailSession, Idle, ImapOps, SpecialUse, labels, trusted_sender};
+use crate::invite::{self, Answer, Invite};
 use crate::lock::{SyncLock, private_dir};
 use crate::microsoft::{GraphSender, GraphSession, Mailbox};
 use crate::mime::{self, ParsedMessage, PartInfo};
@@ -1031,6 +1032,84 @@ where
             Some(Unsubscribe::OneClick { url }) => self.remote.unsubscribe(&url).await,
             _ => Err(CoreError::Refused("the mail does not offer this".into())),
         }
+    }
+
+    /// The invitation to a meeting in a downloaded mail. `None` in Spam, as
+    /// for [`Self::unsubscribe_way`].
+    pub fn invitation(&self, gm_msgid: u64) -> Result<Option<Invite>> {
+        let Some((found, id)) = self.found_invitation(gm_msgid)? else {
+            return Ok(None);
+        };
+        let mut invite = found.invite;
+        if let Some(id) = id.filter(|_| invite.answerable) {
+            let mine = self.own_keys()?;
+            let answers = self.lock().answers(self.acct, &id)?;
+            invite.answer = answers
+                .iter()
+                .filter(|(_, from)| mine.contains(&mailbox_key(from)))
+                .find_map(|(subject, _)| Answer::of_subject(subject));
+        }
+        Ok(Some(invite))
+    }
+
+    /// Saves the mail that tells the organizer the answer, ready to send.
+    pub fn answer_invitation(&self, gm_msgid: u64, answer: Answer) -> Result<Draft> {
+        let refused = || CoreError::Refused("the mail does not ask for an answer".into());
+        let (found, id) = self.found_invitation(gm_msgid)?.ok_or_else(refused)?;
+        if !found.invite.answerable {
+            return Err(refused());
+        }
+        let organizer = found.invite.organizer.clone().ok_or_else(refused)?;
+        let file = found.reply(answer, unix_now()).ok_or_else(refused)?;
+        let invited = found.invited.as_deref().map(mailbox_key);
+        let from = self
+            .send_as()?
+            .into_iter()
+            .find(|a| Some(mailbox_key(a)) == invited);
+        let subject = answer.subject(&found.invite.title);
+        let id = id.map(|id| format!("<{id}>"));
+        let draft = Draft {
+            to: vec![organizer],
+            html: format!("<p>{}</p>", prefill::escape(&subject)),
+            subject,
+            references: id.clone(),
+            in_reply_to: id,
+            attachments: vec![AttachmentRef {
+                blob: self.blobs.put(file.as_bytes())?,
+                name: "answer.ics".into(),
+                mime: invite::MIME.into(),
+                size: file.len() as u64,
+                content_id: None,
+            }],
+            from,
+            ..Draft::default()
+        };
+        let saved = self.save_draft(draft)?;
+        self.get_draft(saved.id)?.ok_or(CoreError::NotFound)
+    }
+
+    /// The addresses the user sends from, to compare.
+    fn own_keys(&self) -> Result<Vec<String>> {
+        let others = self.send_as()?;
+        let all = others.iter().map(String::as_str);
+        Ok(all.chain([self.email.as_str()]).map(mailbox_key).collect())
+    }
+
+    /// With the Message-ID of the mail, without brackets.
+    fn found_invitation(&self, gm_msgid: u64) -> Result<Option<(invite::Found, Option<String>)>> {
+        if self.in_spam(gm_msgid)? {
+            return Ok(None);
+        }
+        let Some(h) = self.lock().raw_blob(self.acct, gm_msgid)? else {
+            return Ok(None);
+        };
+        let raw = self.blobs.get(&h)?;
+        let Some(found) = invite::find(&raw, &self.own_keys()?) else {
+            return Ok(None);
+        };
+        let hdr = mail_parser::MessageParser::default().parse_headers(&raw);
+        let id = hdr.and_then(|h| h.message_id().map(str::to_owned));
+        Ok(Some((found, id)))
     }
 
     /// Whether this mail may load remote content without asking: its `From:`

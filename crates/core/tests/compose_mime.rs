@@ -309,3 +309,38 @@ fn deep_quotes_can_be_sent() {
     );
     assert!(text_of(&deep).contains("hello"));
 }
+
+#[test]
+fn an_answer_to_an_invitation_is_an_alternative_only_when_it_goes_out() {
+    let (_d, b) = blobs();
+    let file = b"BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR\r\n";
+    let other = b"BEGIN:VCALENDAR\r\nMETHOD:PUBLISH\r\nEND:VCALENDAR\r\n";
+    let d = Draft {
+        attachments: vec![
+            attach(&b, "plan.ics", "text/calendar", other),
+            attach(&b, "answer.ics", "text/calendar", file),
+        ],
+        ..draft()
+    };
+    let names = |raw: &[u8]| -> Vec<String> {
+        let files = parse(raw).parts.into_iter();
+        files.filter_map(|p| p.filename).collect()
+    };
+    let out = build(&d, FROM, &b, 0).unwrap();
+    let raw = String::from_utf8(out.raw.clone()).unwrap();
+    let one_line = raw.replace("\r\n\t", " ").replace("\r\n ", " ");
+    assert_eq!(names(&out.raw), ["plan.ics"]);
+    let kind = "Content-Type: text/calendar; method=\"REPLY\"; charset=\"utf-8\"";
+    assert!(one_line.contains(kind), "{raw}");
+    let m = MessageParser::default().parse(&out.raw).unwrap();
+    let part = m
+        .root()
+        .parts()
+        .find(|p| p.is_content_type("text", "calendar"));
+    let part = part.unwrap();
+    assert_eq!(part.decoded().as_ref(), file);
+    let around = part.parent().unwrap();
+    assert!(around.is_content_type("multipart", "alternative"));
+    let kept = roligmail_core::compose::mime::build_draft(&d, FROM, &b, 0).unwrap();
+    assert_eq!(names(&kept.raw), ["plan.ics", "answer.ics"]);
+}

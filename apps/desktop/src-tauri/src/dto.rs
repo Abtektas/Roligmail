@@ -521,6 +521,8 @@ pub struct BodyInfo {
     pub security: Option<Security>,
     /// How to leave the mailing list it came from.
     pub unsubscribe: Option<roligmail_core::unsubscribe::Unsubscribe>,
+    /// The meeting it invites to.
+    pub invite: Option<roligmail_core::invite::Invite>,
 }
 
 /// What S/MIME says about a mail; see [`roligmail_core::service::Security`].

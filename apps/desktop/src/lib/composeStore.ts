@@ -72,22 +72,25 @@ export function closeComposer() {
 }
 
 /** "Sending… Undo" for as long as it can be undone, or when it goes out (`at`). Undo puts the draft back in a panel. */
-export function showSendToast([outboxId, undoSecs]: Sending, draftId: Id, at: number | null = null) {
+export function showSendToast([outboxId, undoSecs]: Sending, draftId: Id, at: number | null = null, onundone = () => {}) {
   showToast(at === null ? strings.sendingUndo : strings.sendLater.toast(formatSendTime(at, new Date())), null, {
     ms: undoSecs * 1000,
     undo: async () => {
       if (!(await stop(outboxId))) return;
+      onundone();
       const d = await api.getDraft(draftId);
       if (d) openComposer(d);
     },
   });
 }
 
-/** Queues a saved draft and shows the send toast. */
-export async function sendDraft(draftId: Id, rev: number): Promise<void> {
+/** Queues a saved draft and shows the send toast. False if it cannot be sent. */
+export async function sendDraft(draftId: Id, rev: number, onundone?: () => void): Promise<boolean> {
   try {
-    showSendToast(await api.send(draftId, rev, false), draftId);
+    showSendToast(await api.send(draftId, rev, false), draftId, null, onundone);
+    return true;
   } catch (e) {
     actionError.set({ text: String(e) });
+    return false;
   }
 }

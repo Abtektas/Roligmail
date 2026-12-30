@@ -122,6 +122,24 @@ const unsubscribe = {
   web: { way: 'web', url: 'https://lists.x.example/u?id=1' },
   mail: { way: 'mail', to: 'leave@x.example', subject: 'unsubscribe', body: '' },
 };
+const meeting = {
+  kind: 'invitation',
+  title: 'Planning for January',
+  start: { is: 'at', value: now + 50 * 3600 },
+  end: { is: 'at', value: now + 51 * 3600 },
+  place: 'Room 2, second floor',
+  organizer: 'Ada <ada@x.example>',
+  repeats: false,
+  answerable: true,
+  answer: null,
+};
+/** `?invite=` with one of these names. */
+const invite = {
+  ask: meeting,
+  series: { ...meeting, repeats: true, answer: 'accepted' },
+  cancelled: { ...meeting, kind: 'cancelled', answerable: false },
+  day: { ...meeting, kind: 'event', answerable: false, start: { is: 'day', value: '2027-01-04' }, end: { is: 'day', value: '2027-01-06' } },
+};
 /** `?smime=` with one of these names. */
 const security = {
   locked: { encrypted: true, open: false, signature: null, problem: null },
@@ -196,7 +214,11 @@ Object.assign(api, {
     return found([account], q).filter((h) => !exclude.includes(h.thrid));
   },
   unsubscribe: async () => {},
-  loadBody: async () => ({ unsubscribe: unsubscribe[q.get('list')] ?? null, remoteCount: 0, spam: false, attachments: [], summaryRoom: null, security: security[q.get('smime')] ?? null }),
+  answerInvitation: async (_id, answer) => {
+    saved = { id: '1-900', account: 1, kind: 'new', cc: [], bcc: [], text: '', inReplyTo: null, references: null, forwardOf: null, attachments: [], updatedAt: now, rev: 1, from: null, removed: false, sign: false, encrypt: false, to: [meeting.organizer], subject: `${answer}: ${meeting.title}`, html: '' };
+    return saved;
+  },
+  loadBody: async () => ({ invite: invite[q.get('invite')] ?? null, unsubscribe: unsubscribe[q.get('list')] ?? null, remoteCount: 0, spam: false, attachments: [], summaryRoom: null, security: security[q.get('smime')] ?? null }),
   openEncrypted: async (_id, key) => {
     if (key.pin !== '1234') throw key.pin ? 'smime:wrong-pin' : 'smime:pin';
     q.set('smime', 'opened');

@@ -714,6 +714,15 @@ export const strings = {
   replyTo: (name: string) => `Reply to ${name}`,
   replyAll: 'Reply all',
   forward: 'Forward',
+  invite: {
+    kinds: { invitation: 'Invitation', cancelled: 'Cancelled', event: 'Event' },
+    untitled: 'No title',
+    repeats: 'Repeats',
+    organizer: 'Organizer:',
+    ask: 'Your answer',
+    answers: { accepted: 'Accept', tentative: 'Maybe', declined: 'Decline' },
+    answered: (answer: string) => `Your answer: ${answer}`,
+  },
   unsubscribe: {
     title: 'Unsubscribe',
     ask: (name: string) => `Unsubscribe from ${name}?`,

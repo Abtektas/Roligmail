@@ -376,6 +376,28 @@ export interface BodyInfo {
   security: Security | null;
   /** How to leave the mailing list it came from. */
   unsubscribe?: Unsubscribe | null;
+  /** The meeting it invites to. */
+  invite?: Invite | null;
+}
+
+export type InviteAnswer = 'accepted' | 'tentative' | 'declined';
+
+/** `at`: unix seconds. `day`: `2026-12-11`. `local`: a time in a zone that is not known, as text. */
+export type When = { is: 'at'; value: number } | { is: 'day' | 'local'; value: string };
+
+export interface Invite {
+  /** `event`: a date without a question. */
+  kind: 'invitation' | 'cancelled' | 'event';
+  title: string;
+  start: When;
+  /** For whole days the last one. */
+  end: When | null;
+  place: string | null;
+  organizer: string | null;
+  repeats: boolean;
+  /** The user is invited, and the organizer waits for an answer. */
+  answerable: boolean;
+  answer: InviteAnswer | null;
 }
 
 /** With one request, on a page, or by a mail. */
@@ -614,6 +636,8 @@ export const api = {
   undo: (token: Id[]) => invoke<void>('undo', { token }),
   markRead: (thrid: Id) => invoke<void>('mark_read', { thrid }),
   unsubscribe: (msgid: Id) => invoke<void>('unsubscribe', { msgid }),
+  /** Saves the mail with the answer as a draft, ready to send. */
+  answerInvitation: (msgid: Id, answer: InviteAnswer) => invoke<DraftDto>('answer_invitation', { msgid, answer }),
   loadBody: (msgid: Id) => invoke<BodyInfo>('load_body', { msgid }),
   /** In the account of the mail `msgid`. */
   allowSender: (msgid: Id, sender: string) => invoke<void>('allow_sender', { msgid, sender }),

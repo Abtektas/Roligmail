@@ -597,6 +597,21 @@ impl Store {
         Ok(h.map(BlobHash))
     }
 
+    /// The subjects of the mails, no drafts, that answer the one with this
+    /// Message-ID (no brackets), with who sent them. The last one comes first.
+    pub fn answers(&self, acct: AccountId, message_id: &str) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT m.subject, coalesce(m.from_email, m.from_addr) FROM messages m
+             WHERE m.account_id = ?1 AND m.in_reply_to = ?2
+               AND NOT EXISTS (SELECT 1 FROM message_labels ml
+                               JOIN labels l ON l.id = ml.label_id
+                               WHERE ml.message_id = m.id AND l.name = '\\Draft')
+             ORDER BY m.internal_date DESC, m.id DESC",
+        )?;
+        let rows = st.query_map(params![acct, message_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Rows with a raw blob whose sender was never read from the headers,
     /// as `(id, gm_msgid, raw_blob)`, for ids above `after_id`.
     pub fn unchecked_sender_blobs(
