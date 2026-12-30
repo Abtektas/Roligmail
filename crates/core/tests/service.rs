@@ -987,3 +987,57 @@ async fn forward_keeps_cid_images() {
     let reply = svc.new_reply(1, false, 0).await.unwrap();
     assert!(!reply.html.contains("cid:"), "a reply has no parts to show");
 }
+
+#[tokio::test]
+async fn labels_get_another_name_and_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fake = FakeImap::new();
+    for (id, labels) in [
+        (1, ["Work", "Workshop"]),
+        (2, ["Work/A", "Bills"]),
+        (3, ["Work", "Bills"]),
+    ] {
+        fake.add(meta(id, id, id as i64, Flags::SEEN, &labels));
+    }
+    let svc = service(&dir, &fake);
+    svc.sync_once().await.unwrap();
+
+    for (from, to) in [
+        ("Work", "bills"),
+        ("Work", "Work/B"),
+        ("Work", "Inbox"),
+        ("Work", " "),
+        ("Gone", "Else"),
+    ] {
+        assert!(svc.rename_label(from, to).await.is_err(), "{from} {to}");
+    }
+    assert!(svc.delete_label("Gone").await.is_err());
+    // An action that waits still has the old names.
+    let token = svc.set_label(1, "Bills", true).unwrap();
+    assert!(svc.rename_label("Work", "Job").await.is_err());
+    assert!(svc.delete_label("Work").await.is_err());
+    svc.undo(token).unwrap();
+    assert!(fake.write_calls().is_empty());
+
+    assert_eq!(svc.rename_label("Work", " Job ").await.unwrap(), "Job");
+    assert_eq!(fake.write_calls(), ["RENAME Work Job"]);
+    let all = ["Bills", "Job", "Job/A", "Workshop"];
+    assert_eq!(svc.labels().unwrap(), all);
+    svc.sync_once().await.unwrap();
+    assert_eq!(svc.labels().unwrap(), all);
+    // Back to a name that the database still knows, and to another case.
+    svc.rename_label("Job", "Work").await.unwrap();
+    svc.rename_label("Work", "WORK").await.unwrap();
+    assert_eq!(
+        svc.labels().unwrap(),
+        ["Bills", "WORK", "WORK/A", "Workshop"]
+    );
+
+    fake.fail_command("DELETE", CoreError::Rejected("no".into()));
+    assert!(svc.delete_label("WORK").await.is_err());
+    svc.delete_label("WORK").await.unwrap();
+    svc.sync_once().await.unwrap();
+    assert_eq!(svc.labels().unwrap(), ["Bills", "WORK/A", "Workshop"]);
+    let left = svc.list_threads(View::All, None, 10).unwrap();
+    assert_eq!(left.len(), 3, "the mail stays");
+}

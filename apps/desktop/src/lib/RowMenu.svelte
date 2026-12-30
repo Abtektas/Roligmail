@@ -2,20 +2,26 @@
   import type { ActionName } from './api';
   import { strings } from './strings';
 
+  interface Entry {
+    title: string;
+    danger?: boolean;
+    run: () => void;
+  }
+
   let {
     x,
     y,
-    actions,
-    onpick,
-    onlabel,
+    actions = [],
+    onpick = () => {},
+    more = [],
     onclose,
   }: {
     x: number;
     y: number;
-    actions: ActionName[];
-    onpick: (a: ActionName) => void;
-    /** Chooses a label; without it there is no such entry. */
-    onlabel?: () => void;
+    actions?: ActionName[];
+    onpick?: (a: ActionName) => void;
+    /** Entries below the actions. */
+    more?: Entry[];
     onclose: () => void;
   } = $props();
 
@@ -47,7 +53,9 @@
       {strings.actionTips[a]}
     </button>
   {/each}
-  {#if onlabel}<button role="menuitem" onclick={onlabel}>{strings.labels.set}</button>{/if}
+  {#each more as entry (entry.title)}
+    <button role="menuitem" class={{ danger: entry.danger }} onclick={entry.run}>{entry.title}</button>
+  {/each}
 </div>
 
 <style>

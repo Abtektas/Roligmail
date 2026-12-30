@@ -63,6 +63,14 @@ impl ImapOps for Session {
         either!(self, s => s.create_label(name))
     }
 
+    async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
+        either!(self, s => s.rename_label(from, to))
+    }
+
+    async fn delete_label(&mut self, name: &str) -> Result<()> {
+        either!(self, s => s.delete_label(name))
+    }
+
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {
         either!(self, s => s.store_flags(uids, add, flags))
     }

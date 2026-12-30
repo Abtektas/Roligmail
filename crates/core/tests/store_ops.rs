@@ -1107,3 +1107,17 @@ fn labels_of_the_user_and_their_view_leave_out_spam_and_trash() {
         assert!(f.store.apply_label(f.acct, 11, bad, true).is_err());
     }
 }
+
+#[test]
+fn a_label_can_take_a_name_that_no_mail_has_any_more() {
+    let mut f = fixture();
+    let mail = [
+        meta(1, 10, 100, Flags::SEEN, &["Old", "Old/A"]),
+        meta(2, 11, 200, Flags::SEEN, &["New/A"]),
+    ];
+    f.store.upsert_messages(f.acct, f.all_mail, &mail).unwrap();
+    f.store.apply_label(f.acct, 11, "New/A", false).unwrap();
+    f.store.rename_label(f.acct, "Old", "New").unwrap();
+    assert_eq!(f.store.labels(f.acct).unwrap(), ["New", "New/A"]);
+    assert_eq!(star_rows(&f, View::Label("New/A".into())), [(10, false)]);
+}

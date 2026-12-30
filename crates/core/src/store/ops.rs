@@ -832,6 +832,60 @@ impl Store {
         Ok(applied.0)
     }
 
+    /// Whether an action still has to reach Gmail.
+    pub fn has_open_ops(&self, acct: AccountId) -> Result<bool> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT 1 FROM ops WHERE account_id = ? AND state <> 'failed'")?
+            .exists([acct])?)
+    }
+
+    /// Follows a new name that the server gave a label: `from` and the labels
+    /// below it. What was done before can no longer be undone, because it
+    /// would bring the old name back.
+    pub fn rename_label(&mut self, acct: AccountId, from: &str, to: &str) -> Result<()> {
+        let tx = write_tx(&mut self.conn)?;
+        for (id, name) in label_rows(&tx, acct)? {
+            let Some(new) = labels::renamed(&name, from, to) else {
+                continue;
+            };
+            // The table keeps names that no mail has any more.
+            let known: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM labels WHERE account_id = ?1 AND name = ?2 AND id <> ?3",
+                    params![acct, new, id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(known) = known {
+                tx.execute(
+                    "UPDATE OR IGNORE message_labels SET label_id = ?2 WHERE label_id = ?1",
+                    [id, known],
+                )?;
+                tx.execute("DELETE FROM labels WHERE id = ?1", [id])?;
+            } else {
+                tx.execute(
+                    "UPDATE labels SET name = ?2 WHERE id = ?1",
+                    params![id, new],
+                )?;
+            }
+        }
+        tx.commit()?;
+        self.undo_log.retain(|e| e.acct != acct);
+        Ok(())
+    }
+
+    /// Forgets a label that the server deleted. Its mail stays. For Undo it is
+    /// as with [`Store::rename_label`].
+    pub fn delete_label(&mut self, acct: AccountId, name: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM labels WHERE account_id = ?1 AND name = ?2",
+            params![acct, name],
+        )?;
+        self.undo_log.retain(|e| e.acct != acct);
+        Ok(())
+    }
+
     fn remember(&mut self, entry: Option<UndoEntry>) {
         if let Some(e) = entry {
             self.undo_log.push(e);
@@ -933,6 +987,13 @@ impl Store {
             params![acct, gm_msgid as i64, folder, uid],
         )? > 0)
     }
+}
+
+fn label_rows(tx: &Transaction, acct: AccountId) -> Result<Vec<(i64, String)>> {
+    Ok(tx
+        .prepare_cached("SELECT id, name FROM labels WHERE account_id = ?")?
+        .query_map([acct], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Local change, op and thread refresh for already picked rows. Returns

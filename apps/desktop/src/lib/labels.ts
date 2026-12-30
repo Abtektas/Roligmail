@@ -41,6 +41,9 @@ export function labelTree(names: string[]): LabelRow[] {
 /** Whether labels can be put on this conversation: not at Microsoft, where they are folders. */
 export const canLabel = (thrid: Id) => get(accounts).some((a) => a.number === accountOf(thrid) && a.labels);
 
+/** Why the server or the app did not do it, without what kind of error it is. */
+export const reason = (e: unknown) => String(e).replace(/^(refused|rejected by server|imap error): /, '');
+
 /** Says what happened, with Undo. */
 export async function setLabel(thrid: Id, name: string, on: boolean, subject: string) {
   try {

@@ -626,6 +626,28 @@ impl ImapOps for FakeImap {
         self.lock().write_tick("CREATE", format!("CREATE {name}"))
     }
 
+    async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
+        let mut s = self.lock();
+        s.write_tick("RENAME", format!("RENAME {from} {to}"))?;
+        for m in s.folders.values_mut().flat_map(|f| f.msgs.values_mut()) {
+            for l in &mut m.labels {
+                if let Some(new) = crate::gmail::labels::renamed(l, from, to) {
+                    *l = new;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn delete_label(&mut self, name: &str) -> Result<()> {
+        let mut s = self.lock();
+        s.write_tick("DELETE", format!("DELETE {name}"))?;
+        for m in s.folders.values_mut().flat_map(|f| f.msgs.values_mut()) {
+            m.labels.retain(|l| l != name);
+        }
+        Ok(())
+    }
+
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {
         let name = self.selected()?;
         let mut s = self.lock();

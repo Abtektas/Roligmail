@@ -7,6 +7,7 @@
   import Palette, { type PaletteItem } from './lib/Palette.svelte';
   import {
     api,
+    labelOf,
     labelView,
     onEvent,
     scopeOf,
@@ -36,7 +37,9 @@
   import Settings from './lib/settings/Settings.svelte';
   import Toast from './lib/Toast.svelte';
   import UpdateBanner from './lib/UpdateBanner.svelte';
-  import ConfirmDialog from './lib/ConfirmDialog.svelte';
+  import ConfirmDialog, { confirm } from './lib/ConfirmDialog.svelte';
+  import RenameLabel from './lib/RenameLabel.svelte';
+  import { reason } from './lib/labels';
   import PinDialog from './lib/PinDialog.svelte';
   import ModelDialog from './lib/ModelDialog.svelte';
   import ComposeHost from './lib/ComposeHost.svelte';
@@ -183,6 +186,44 @@
 
   const labelItems = () =>
     labels.map((name) => ({ id: `go-label-${name}`, title: name, hint: strings.labels.show, run: () => goTo(labelView(name)) }));
+  /** The label that gets a new name. */
+  let renaming = $state<string | null>(null);
+  const canChange = $derived(!all && !!account?.labels);
+
+  function renamed(from: string, to: string) {
+    renaming = null;
+    const now = labelOf(view);
+    if (now === from || now?.startsWith(`${from}/`)) view = labelView(to + now.slice(from.length));
+    changed++;
+    void refresh();
+  }
+
+  async function deleteLabel(name: string) {
+    const text = strings.labels;
+    const at = account!.number;
+    if (!(await confirm({ title: text.deleteTitle(name), body: text.deleteBody, ok: strings.delete }))) return;
+    try {
+      await api.deleteLabel(at, name);
+    } catch (e) {
+      return showToast(text.deleteFailed(name, reason(e)), null);
+    }
+    showToast(text.deleted(name), null);
+    if (at !== account?.number) return;
+    if (labelOf(view) === name) goTo('primary');
+    changed++;
+    void refresh();
+  }
+
+  /** For the label that shows; also where the sidebar has no names. */
+  const labelCommands = (): PaletteItem[] => {
+    const name = labelOf(view);
+    if (!name || !canChange || page !== 'list') return [];
+    return [
+      { id: 'rename-label', title: strings.labels.renameNamed(name), run: () => (renaming = name) },
+      { id: 'delete-label', title: strings.labels.deleteNamed(name), run: () => void deleteLabel(name) },
+    ];
+  };
+
   /** The labels alone. */
   let choosing = $state(false);
 
@@ -206,6 +247,7 @@
       go('drafts', strings.drafts, () => show('drafts')),
       ...(['sent', 'all', 'spam', 'trash'] as const).map(folder),
       ...labelItems(),
+      ...labelCommands(),
       ...(!all && $openAccounts.length > 1 ? [go('all-accounts', strings.accounts.all, () => showMailOf(account!, true))] : []),
       ...$openAccounts
         .filter((a) => all || a.number !== account?.number)
@@ -370,6 +412,8 @@
       {draftCount}
       {labels}
       onlabels={() => (choosing = true)}
+      onrename={canChange ? (name) => (renaming = name) : undefined}
+      ondelete={canChange ? deleteLabel : undefined}
       accounts={$openAccounts}
       account={account.number}
       {all}
@@ -501,6 +545,11 @@
 
 {#if choosing}
   <Palette items={labelItems()} title={strings.labels.title} placeholder={strings.labels.showTitle} none={strings.labels.none} onclose={() => (choosing = false)} />
+{/if}
+
+{#if renaming && account}
+  {const name = $derived(renaming)}
+  <RenameLabel account={account.number} {name} ondone={(to) => renamed(name, to)} onclose={() => (renaming = null)} />
 {/if}
 
 <CommandHost />

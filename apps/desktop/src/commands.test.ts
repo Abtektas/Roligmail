@@ -166,3 +166,19 @@ test('another_mail_closes_the_list', async () => {
   await flush();
   expect(screen.queryByRole('combobox')).toBeNull();
 });
+
+test('the_label_that_shows_can_be_renamed_from_the_list', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  vi.spyOn(api, 'labels').mockResolvedValue(['Bills', 'Work']);
+  await open(null);
+  await menu(null);
+  expect(screen.queryByRole('option', { name: strings.labels.renameNamed('Bills') })).toBeNull();
+  await fireEvent.click(screen.getByRole('option', { name: /^Bills/ }));
+  await flush();
+  await menu(null);
+  await fireEvent.click(screen.getByRole('option', { name: strings.labels.renameNamed('Bills') }));
+  await flush();
+  expect(screen.getByLabelText<HTMLInputElement>(strings.labels.name).value).toBe('Bills');
+});
