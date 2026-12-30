@@ -76,6 +76,7 @@ Planned features and jobs to pick up are in the roadmap, under
 | Sync, search, reading | In use with a real mailbox of about 50,000 mails |
 | Archive, delete, spam, undo | By hand on a real account, when they were built |
 | Stars | By hand on a real account on 2026-12-25: set and removed in the list and in an open mail, and undone; Gmail had each change |
+| Labels, filters, tables | By hand on a real Gmail account with a build of 2026-12-30: creating, adding, removing, undoing and renaming a label, filters and sorting the Inbox with one, and a table in a mail |
 | Sending, with undo | By hand on a real account: undo when it was built (2026-12-14); a mail to the own address with an undo time of 30 seconds, from the installed app, on 2026-12-24 |
 | Forwarding | One mail with 4 inline images and a file, to the own address, on 2026-12-25: all arrived unchanged, with the colours and layout of the original. See the known problems |
 | Uploading, replacing and removing a draft | Once on a real account. The later fixes have automated tests only |
@@ -114,20 +115,20 @@ Planned features and jobs to pick up are in the roadmap, under
   on one network. The log would say `IDLE connection failed`.
 - VoiceOver by ear, and the window's place with an external display.
 - A star set in Gmail that shows up here.
-- Labels with a real account: adding, removing, creating, renaming and deleting one,
-  also with letters such as ş or å in its name. The tests ran against a made-up server.
+- Labels with a real account: deleting one, and letters such as ş or å in its name.
+  The tests ran against a made-up server.
 - Sending at a chosen time, with a real account.
 - Snoozing with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
 - Moving mail to a folder of Microsoft 365, and making, renaming and deleting
   folders there, with a real account.
-- Filters, with a real account.
+- Filters at Microsoft 365, with a real account.
 - Mails and drafts of more than 3 MB at Microsoft 365, whose large attachments
   go up one by one, with a real account.
 - Sending after a sign-in with an app password.
 - Making a large pasted picture smaller, in the built app.
-- A table in a mail: in the built app, and as Gmail and Outlook show it.
+- A table in a mail, as Gmail and Outlook show it.
 - Leaving a real mailing list.
 - The signature under a mail, as Gmail and Outlook show it.
 - Dropping a file on the composer, and "Sign in again" with a real account.

@@ -91,6 +91,8 @@ test('a_table_goes_out_with_its_lines_and_opens_again', () => {
   const [html, plain] = changed.mock.lastCall!;
   expect(html).toContain('<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse"><tbody><tr><td><p style="margin:0">one</p></td>');
   expect(plain).toContain('one | two');
+  // An empty cell keeps its height elsewhere.
+  expect(html).toContain('<tr><td><p style="margin:0"><br></p></td>');
   expect(losesFormatting(html)).toBe(false);
 
   const again = createEditor(document.createElement('div'), html, () => {}, images);
