@@ -67,10 +67,12 @@ const threads = (account) =>
       messageCount: i === 1 ? 3 : 1,
       unread: unread.has(thrid),
       hasAttachments: i === 1,
+      labels: labelled[thrid] ?? [],
       starred: starred.has(thrid),
     };
   });
 
+const colours = { 1: { Money: 'green', Club: 'orange' } };
 const filters = { 1: [{ id: 1, from: 'news@shop.example', to: '', subject: '', label: 'Money', archive: true, read: true, star: false }] };
 let folders = ['Archive 2025', 'Projects', 'Projects/Alpha'];
 // In the address: labels=<how many more>.
@@ -151,6 +153,8 @@ Object.assign(api, {
   listThreads: async (view, _cursor, _limit, keep) =>
     newest(showing().flatMap(threads)).filter((t) => (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred) && (!view.startsWith('label:') || labelled[t.thrid]?.includes(view.slice(6)))),
   labels: async (account = shownAccount()) => [...new Set(Object.entries(labelled).filter(([id]) => id.startsWith(`${account}-`)).flatMap(([, names]) => names))].sort(),
+  labelColours: async (n) => colours[n] ?? {},
+  setLabelColour: async (n, name, colour) => void (colours[n] = { ...colours[n], [name]: colour ?? undefined }),
   setLabel: async (id, name, on) => {
     labelled[id] = (labelled[id] ?? []).filter((l) => l !== name).concat(on ? [name] : []);
     return ['1'];

@@ -39,6 +39,7 @@
   import UpdateBanner from './lib/UpdateBanner.svelte';
   import ConfirmDialog, { confirm } from './lib/ConfirmDialog.svelte';
   import RenameLabel from './lib/RenameLabel.svelte';
+  import { loadColours } from './lib/labelColours';
   import { labelsOf, reason, wording } from './lib/labels';
   import { newFilter } from './lib/newFilter';
   import PinDialog from './lib/PinDialog.svelte';
@@ -291,6 +292,7 @@
     const at = place;
     if (at === undefined) return;
     void countDrafts();
+    void loadColours(shownNumbers);
     void labelsOf(shownNumbers).then((names) => at === place && names && (labels = names));
     const read = async (account: AccountNo) =>
       [await api.unreadCounts(account), { ...(await api.health(account)), account }] as const;

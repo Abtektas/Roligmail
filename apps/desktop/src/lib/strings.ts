@@ -655,6 +655,12 @@ export const strings = {
   bulletList: 'Bulleted list',
   numberedList: 'Numbered list',
   link: 'Link',
+  colours: {
+    title: 'Colour',
+    none: 'No colour',
+    names: { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', pink: 'Pink' },
+    failed: (label: string) => `Couldn't change the colour of “${label}”`,
+  },
   table: {
     insert: 'Table',
     actions: 'Change the table',

@@ -14,6 +14,7 @@
   import Icon from './Icon.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import LabelPicker from './LabelPicker.svelte';
+  import { labelColours, paint } from './labelColours';
   import { canLabel, canMove } from './labels';
   import { filterLikeThread } from './newFilter';
   import RowMenu from './RowMenu.svelte';
@@ -257,6 +258,13 @@
     ];
   };
 
+  /** Up to three labels of the row that have a colour. */
+  const coloured = (t: Thread) =>
+    t.labels
+      .map((name) => ({ name, paint: paint($labelColours, [t.account], name) }))
+      .filter((l) => l.paint)
+      .slice(0, 3);
+
   async function act(t: Thread, action: ActionName) {
     menu = null;
     if (action === 'mark_read' && filtered) kept.add(t.thrid);
@@ -344,6 +352,9 @@
                 </span>
                 <span class="line">
                   <span class="s">{t.subject || strings.noSubject}</span>
+                  {#each coloured(t) as l (l.name)}
+                    <span class="colour" role="img" aria-label={l.name} title={l.name} style:background={l.paint}></span>
+                  {/each}
                   {#if names}<AccountTag name={names[t.account]} />{/if}
                   {#if t.starred}<span class="starred" role="img" aria-label={strings.starred}><Icon name="star" /></span>{/if}
                 </span>
@@ -593,6 +604,12 @@
   .line .starred :global(.icon) {
     width: 14px;
     height: 14px;
+  }
+  .colour {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
   /* Before the sender, where the eye runs down the list. */
   .dot {

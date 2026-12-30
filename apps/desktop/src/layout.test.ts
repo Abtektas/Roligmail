@@ -26,6 +26,7 @@ const mail = (i: number): Thread => ({
   unread: false,
   hasAttachments: false,
   starred: false,
+  labels: [],
 });
 
 const withMessage = (id: string) => ({

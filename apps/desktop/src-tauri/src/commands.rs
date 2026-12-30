@@ -21,6 +21,7 @@ use roligmail_core::search::parse_query;
 use roligmail_core::service::{MailService, MicrosoftClient, UndoToken};
 use roligmail_core::store::OutboxId;
 use roligmail_core::{AuthError, CoreError};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
@@ -386,6 +387,27 @@ pub fn star(state: State<'_, AppState>, msgid: MailId, on: bool) -> CmdResult<()
 #[tauri::command]
 pub fn labels(state: State<'_, AppState>, account: AccountNo) -> CmdResult<Vec<String>> {
     svc(&state, account)?.labels().map_err(err)
+}
+
+/// The colours of labels and folders, by their names.
+#[tauri::command]
+pub fn label_colours(
+    state: State<'_, AppState>,
+    account: AccountNo,
+) -> CmdResult<BTreeMap<String, String>> {
+    svc(&state, account)?.label_colours().map_err(err)
+}
+
+/// `None` takes the colour away.
+#[tauri::command]
+pub fn set_label_colour(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    label: String,
+    colour: Option<String>,
+) -> CmdResult<()> {
+    let svc = svc(&state, account)?;
+    svc.set_label_colour(&label, colour.as_deref()).map_err(err)
 }
 
 /// Puts a label on a conversation or takes it off; a new name makes the

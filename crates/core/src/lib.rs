@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod ai;
 pub mod auth;
 pub mod blobs;
+pub mod colours;
 pub mod compose;
 pub mod error;
 pub mod events;

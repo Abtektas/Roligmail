@@ -311,6 +311,8 @@ export interface Thread {
   snippet: string | null;
   hasAttachments: boolean;
   starred: boolean;
+  /** Those of the user. */
+  labels: string[];
 }
 
 export interface Cursor {
@@ -582,6 +584,9 @@ export const api = {
   createFolder: (account: AccountNo, name: string) => invoke<string>('create_folder', { account, name }),
   /** `\\Inbox` or one of `folders`. Returns the token for `undo`. */
   moveToFolder: (thrid: Id, folder: string) => invoke<Id[]>('move_to_folder', { thrid, folder }),
+  /** By the name of the label; without those that have none. */
+  labelColours: (account: AccountNo) => invoke<Record<string, string>>('label_colours', { account }),
+  setLabelColour: (account: AccountNo, label: string, colour: string | null) => invoke<void>('set_label_colour', { account, label, colour }),
   /** Also the labels below it. Returns the name as it is now. */
   renameLabel: (account: AccountNo, from: string, to: string) => invoke<string>('rename_label', { account, from, to }),
   /** Its mail stays. A folder goes to Trash with its mail. */
