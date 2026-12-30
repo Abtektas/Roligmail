@@ -14,6 +14,7 @@ vi.mock('../api', async (orig) => ({
 import { api, type Filter, type Health, type Mac, type Settings as Data } from '../api';
 import { get } from 'svelte/store';
 import { accounts, signingIn } from '../accounts';
+import type { Editor } from '@tiptap/core';
 import { emptyDraft } from '../compose';
 import { composer, openComposer } from '../composeStore';
 import ConfirmDialog from '../ConfirmDialog.svelte';
@@ -174,6 +175,27 @@ test('another_address_to_send_from_is_added_and_removed', async () => {
   await flush();
   expect(remove).toHaveBeenCalledWith(1, 'Club <c@x.no>');
   expect(screen.queryByText('Club <c@x.no>')).toBeNull();
+});
+
+test('a_signature_is_written_and_saved', async () => {
+  const account = { number: 1, email: 'u@example.com', open: true, labels: true };
+  vi.spyOn(api, 'accounts').mockResolvedValue([{ ...account, signature: '<p>Ada<br>Tel</p>' }]);
+  const set = vi.spyOn(api, 'setSignature').mockResolvedValue();
+  await open('mail');
+  const save = screen.getByRole('button', { name: `${text.signature.save}: ${text.signature.title}` }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  const field = screen.getByLabelText(text.signature.title) as HTMLElement & { editor: Editor };
+  field.editor.commands.setContent('<p>Ada</p><p>Tel</p>', { emitUpdate: true });
+  await flush();
+  expect(save.disabled).toBe(false);
+  await fireEvent.click(save);
+  await flush();
+  expect(set).toHaveBeenCalledWith(1, '<p>Ada<br>Tel</p>');
+  expect(save.disabled).toBe(true);
+  field.editor.commands.setContent('<p> </p>', { emitUpdate: true });
+  await flush();
+  await fireEvent.click(save);
+  expect(set).toHaveBeenLastCalledWith(1, '');
 });
 
 test('a_filter_is_made_changed_and_removed', async () => {

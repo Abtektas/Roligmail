@@ -247,6 +247,15 @@ pub fn add_send_as(
 }
 
 #[tauri::command]
+pub fn set_signature(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    html: String,
+) -> CmdResult<()> {
+    svc(&state, account)?.set_signature(&html).map_err(err)
+}
+
+#[tauri::command]
 pub fn remove_send_as(
     state: State<'_, AppState>,
     account: AccountNo,

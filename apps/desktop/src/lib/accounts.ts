@@ -1,6 +1,7 @@
 import { derived, get, writable } from 'svelte/store';
 import { api, type Account, type AccountNo, type DraftSummary, type Unsent } from './api';
-import { closeComposer, composer, saveAll } from './composeStore';
+import { emptyDraft, signed } from './compose';
+import { closeComposer, composer, openComposer, saveAll } from './composeStore';
 import { confirm } from './ConfirmDialog.svelte';
 import { strings } from './strings';
 import { showToast } from './toast';
@@ -84,6 +85,14 @@ export async function draftsOf(accounts: AccountNo[]): Promise<{ drafts: DraftSu
     drafts: !lists.length ? null : lists.length === 1 ? lists[0] : lists.flat().sort(inOrder),
     error: failed ? String(failed.reason) : null,
   };
+}
+
+export const signatureOf = (all: Account[], number: AccountNo) => all.find((a) => a.number === number)?.signature ?? '';
+
+/** A new mail, with the signature of the account that is shown. */
+export function writeNew() {
+  const draft = emptyDraft();
+  openComposer({ ...draft, html: signed(draft.html, signatureOf(get(accounts), draft.account)) });
 }
 
 export const emailOf = (all: Account[], number: AccountNo) => all.find((a) => a.number === number)?.email;

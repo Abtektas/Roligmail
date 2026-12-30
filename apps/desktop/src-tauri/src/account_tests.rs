@@ -204,8 +204,8 @@ fn reading_commands_answer_from_the_account_they_name() {
     assert_eq!(
         serde_json::to_value(c::accounts(w.state())).unwrap(),
         json!([
-            { "number": 1, "email": "user1@example.com", "open": true, "labels": true, "sendAs": [] },
-            { "number": 2, "email": "user2@example.com", "open": true, "labels": true, "sendAs": [] },
+            { "number": 1, "email": "user1@example.com", "open": true, "labels": true, "sendAs": [], "signature": "" },
+            { "number": 2, "email": "user2@example.com", "open": true, "labels": true, "sendAs": [], "signature": "" },
         ])
     );
 }
@@ -566,6 +566,18 @@ fn another_sender_address_belongs_to_one_account() {
     assert_eq!(of(2).len(), 1);
     p::remove_send_as(w.state(), no(2), "info@club.example".into()).unwrap();
     assert!(of(2).is_empty());
+}
+
+#[test]
+fn a_signature_belongs_to_one_account() {
+    let w = Window::new();
+    let of = |n: usize| c::accounts(w.state())[n - 1].signature.clone();
+    let set = |html: &str| p::set_signature(w.state(), no(2), html.into());
+    set("<p>Ada</p>").unwrap();
+    assert!(set(&"a".repeat(20_001)).is_err());
+    assert_eq!((of(1), of(2)), (String::new(), "<p>Ada</p>".into()));
+    set("").unwrap();
+    assert_eq!(of(2), "");
 }
 
 #[test]

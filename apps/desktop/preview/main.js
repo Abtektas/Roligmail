@@ -148,6 +148,7 @@ Object.assign(api, {
   removeFilter: async (number, id) => void (filters[number] = filters[number].filter((f) => f.id !== id)),
   addSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: [...(a.sendAs ?? []), address] } : a))),
   removeSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: a.sendAs.filter((s) => s !== address) } : a))),
+  setSignature: async (number, signature) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, signature } : a))),
   forgetSender: async (number, sender) => void (senders[number] = senders[number].filter((s) => s !== sender)),
   unreadCounts: async (account = shownAccount()) => ({ primary: [...unread].filter((id) => id.startsWith(`${account}-`)).length, promotions: Number(q.get('p') ?? 1823), spam: 0 }),
   listThreads: async (view, _cursor, _limit, keep) =>

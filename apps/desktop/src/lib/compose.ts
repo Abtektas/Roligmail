@@ -67,6 +67,22 @@ export function splitQuote(html: string): { typed: string; quote: string } {
   return i < 0 ? { typed: html, quote: '' } : { typed: html.slice(0, i), quote: html.slice(i) };
 }
 
+/** An empty line, then the signature. */
+const below = (signature: string) => (signature ? `<p></p>${signature}` : '');
+
+/** `html` with the signature under what is typed and over the quote. */
+export function signed(html: string, signature: string): string {
+  const { typed, quote } = splitQuote(html);
+  return signature ? (typed || '<p></p>') + below(signature) + quote : html;
+}
+
+/** `html` with the signature `to` in the place of `from`. One that the user changed or took out stays that way. */
+export function resigned(html: string, from: string, to: string): string {
+  const { typed, quote } = splitQuote(html);
+  if (!typed.endsWith(below(from))) return html;
+  return signed(typed.slice(0, typed.length - below(from).length) + quote, to);
+}
+
 /** What the editor writes on its tables. */
 export const tableStyle = {
   table: { border: '1', cellspacing: '0', cellpadding: '6', style: 'border-collapse:collapse' },

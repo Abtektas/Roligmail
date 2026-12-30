@@ -52,6 +52,10 @@ use tokio::sync::{Notify, broadcast};
 
 /// Other addresses the user sends from, as a JSON list.
 const SEND_AS_KEY: &str = "send_as";
+/// The signature of the account, as HTML.
+const SIGNATURE_KEY: &str = "signature";
+/// Longest signature, in bytes.
+const SIGNATURE_MAX: usize = 20_000;
 const CLIENT_SECRET_KEY: &str = "client_secret_path";
 /// How the account signs in: [`APP_PASSWORD`], [`MICROSOFT`], else with Google.
 const SIGN_IN_KEY: &str = "sign_in";
@@ -1298,6 +1302,19 @@ where
     fn set_send_as(&self, list: &[String]) -> Result<()> {
         let list = serde_json::to_string(list).map_err(|e| CoreError::Parse(e.to_string()))?;
         self.lock().kv_set(SEND_AS_KEY, &list)
+    }
+
+    /// What the window puts under a new mail, as the HTML its editor wrote.
+    /// Empty: nothing.
+    pub fn signature(&self) -> Result<String> {
+        Ok(self.lock().kv_get(SIGNATURE_KEY)?.unwrap_or_default())
+    }
+
+    pub fn set_signature(&self, html: &str) -> Result<()> {
+        if html.len() > SIGNATURE_MAX {
+            return Err(CoreError::Refused("the signature is too long".into()));
+        }
+        self.lock().kv_set(SIGNATURE_KEY, html)
     }
 
     /// Whether remote images load without asking, from every sender.

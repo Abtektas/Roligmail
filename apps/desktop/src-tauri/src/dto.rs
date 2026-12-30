@@ -47,6 +47,8 @@ pub struct Account {
     pub labels: bool,
     /// Other addresses the user sends from.
     pub send_as: Vec<String>,
+    /// Goes under a new mail, as HTML; empty: nothing.
+    pub signature: String,
 }
 
 /// What removing an account would lose; see [`roligmail_core::accounts::Unsent`].

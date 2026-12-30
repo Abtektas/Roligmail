@@ -646,6 +646,24 @@ describe('with two accounts', () => {
     expect(api.saveDraft).not.toHaveBeenCalled();
   });
 
+  test('the_signature_follows_the_sender', async () => {
+    accounts.set([{ ...both[0], signature: '<p>Ada</p>' }, { ...both[1], signature: '<p>Bo</p>' }]);
+    const onreload = vi.fn();
+    const draft = { ...emptyDraft(), html: '<p></p><p></p><p>Ada</p>' };
+    const { unmount } = render(Composer, { draft, onClose: vi.fn(), onreload });
+    await flush();
+    await choose(2);
+    expect(onreload).toHaveBeenLastCalledWith(expect.objectContaining({ id: null, html: '<p></p><p></p><p>Bo</p>' }));
+    unmount();
+    const typed = { ...draft, id: '1-1', rev: 1, html: '<p>Hi</p><p></p><p>Ada</p>', text: 'Hi Ada' };
+    vi.spyOn(api, 'moveDraft').mockResolvedValue({ ...typed, account: 2, id: '2-1' });
+    vi.mocked(api.saveDraft).mockImplementation(async (d) => d);
+    render(Composer, { draft: typed, onClose: vi.fn(), onreload });
+    await flush();
+    await choose(2);
+    expect(onreload).toHaveBeenLastCalledWith(expect.objectContaining({ id: '2-1', html: '<p>Hi</p><p></p><p>Bo</p>', text: '' }));
+  });
+
   test('what_was_typed_is_saved_and_then_moves', async () => {
     const moved = { ...emptyDraft(), account: 2, id: '2-1', rev: 1 };
     const move = vi.spyOn(api, 'moveDraft').mockResolvedValue(moved);

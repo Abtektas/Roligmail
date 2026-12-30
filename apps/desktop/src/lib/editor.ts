@@ -99,6 +99,7 @@ export function createEditor(
   html: string,
   onChange: (html: string, text: string) => void,
   images: ImageHooks,
+  label = 'Message',
 ): Editor {
   return new Editor({
     element: el,
@@ -137,7 +138,7 @@ export function createEditor(
         if (files.length > 0) images.paste(files);
         return files.length > 0;
       },
-      attributes: { class: 'editor-body', 'aria-label': 'Message' },
+      attributes: { class: 'editor-body', 'aria-label': label },
     },
     onUpdate: ({ editor }) => onChange(outgoing(editor.getHTML()), editor.getText()),
   });

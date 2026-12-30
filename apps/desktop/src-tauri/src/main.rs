@@ -255,6 +255,7 @@ fn main() {
             preferences::remove_filter,
             preferences::add_send_as,
             preferences::remove_send_as,
+            preferences::set_signature,
             preferences::storage,
             preferences::clear_kept,
             preferences::show_data_folder,
