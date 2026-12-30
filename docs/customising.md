@@ -121,6 +121,7 @@ The two `acc` values above are the blue that Roligmail had up to version 0.2.0.
 | `line`, `hover`, `sel` | Lines, the row under the pointer, the selected row |
 | `acc`, `onacc`, `accbg`, `accink` | Accent, text on it, its pale background and the text on that |
 | `acc2` | Second accent: unread dots, the icon of the open folder, the edge of a summary |
+| `head`, `edge` | The strip with sender and date over a mail, the frame of buttons and mails |
 | `hit`, `hitink` | Search hits and the text in them |
 | `warn`, `warnbg` | Warnings and their background |
 | `star` | The star of a mail |

@@ -312,14 +312,14 @@
 <article>
   <div class="bar" data-tauri-drag-region>
     {#if back}
-      <button class="tool" onclick={onclose} title={strings.back} aria-label={strings.back}>
+      <button class="tool back" onclick={onclose} title={strings.back} aria-label={strings.back}>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
       </button>
     {/if}
     <div class="gap" data-tauri-drag-region></div>
     {#if thread}
       {#each toolbarActions(scope ?? thread.scope) as a (a)}
-        <button class="tool" title={strings.actionTips[a]} aria-label={strings.actionTips[a]} onclick={() => act(a)}>
+        <button class={['tool', a]} title={strings.actionTips[a]} aria-label={strings.actionTips[a]} onclick={() => act(a)}>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{#each ACTION_ICONS[a] as d}<path {d} />{/each}</svg>
           <span class="label">{strings.actionTips[a]}</span>
         </button>
@@ -331,13 +331,13 @@
         </button>
       {/if}
       {#if movable}
-        <button class="tool" title={strings.folders.move} aria-label={strings.folders.move} onclick={() => (moving = true)}>
+        <button class="tool tag" title={strings.folders.move} aria-label={strings.folders.move} onclick={() => (moving = true)}>
           <Icon name="folder" />
           <span class="label">{strings.folders.move}</span>
         </button>
       {/if}
       {#if labelled}
-        <button class="tool" title={strings.labels.set} aria-label={strings.labels.set} onclick={() => (labelling = true)}>
+        <button class="tool tag" title={strings.labels.set} aria-label={strings.labels.set} onclick={() => (labelling = true)}>
           <Icon name="label" />
           <span class="label">{strings.labels.set}</span>
         </button>
@@ -414,6 +414,7 @@
                   {/if}
                 </div>
               </header>
+              <div class="body">
               {#if !body || body.state === 'loading'}
                 <p class="note">{strings.loadingBody}</p>
               {:else if body.state === 'failed'}
@@ -473,6 +474,7 @@
                   {/if}
                 {/if}
               {/if}
+              </div>
             </section>
           {:else}
             <button class="collapsed" onclick={() => open(m)}>
@@ -502,14 +504,14 @@
     </div>
   </div>
   {#if answered && !reply}
-    <div class={['answer', { full }]}>
+    <div class="foot"><div class={['answer', { full }]}>
       <button class="main" onclick={() => startReply('reply')}>
         <Icon name="reply" />
         <span><bdi>{strings.replyTo(senderName(answered.from))}</bdi></span>
       </button>
       <button onclick={() => startReply('reply_all')}><Icon name="reply_all" />{strings.replyAll}</button>
       <button onclick={() => startReply('forward')}><Icon name="forward" />{strings.forward}</button>
-    </div>
+    </div></div>
   {/if}
 </article>
 
@@ -540,10 +542,11 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 4px;
-    height: 52px;
-    padding: 0 16px;
-    border-bottom: 1px solid var(--line);
+    gap: 6px;
+    height: 54px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--edge);
+    background: var(--field);
     container-type: inline-size;
   }
   .gap {
@@ -557,17 +560,32 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    padding: 0 10px;
+    gap: 6px;
+    padding: 0 8px;
     font-size: 13px;
-    border: 0;
+    border: 1px solid var(--edge);
     border-radius: 8px;
-    background: transparent;
-    color: var(--ink2);
+    background: var(--bg);
+    color: var(--ink);
   }
   .tool:hover {
     background: var(--hover);
-    color: var(--ink);
+  }
+  /* The icon has the colour of what the button does. */
+  .tool :global(.icon) {
+    color: var(--acc);
+  }
+  .tool:is(.mark_read, .mark_unread) :global(.icon) {
+    color: var(--acc2);
+  }
+  .tool.spam :global(.icon) {
+    color: var(--star);
+  }
+  .tool:is(.trash, .delete, .delete_forever) :global(.icon) {
+    color: var(--warn);
+  }
+  .tool.tag :global(.icon) {
+    color: var(--accink);
   }
   .label {
     display: none;
@@ -578,17 +596,23 @@
       display: inline;
     }
   }
+  @container (max-width: 639px) {
+    .back ~ .tool .label {
+      display: none;
+    }
+  }
   .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    background: var(--list);
     -webkit-user-select: text;
     user-select: text;
   }
   .page {
     max-width: var(--reading-width);
     margin: 0 auto;
-    padding: 24px 24px 28px;
+    padding: 20px 20px 24px;
   }
   h1 {
     margin: 0 0 18px;
@@ -613,6 +637,7 @@
     align-items: center;
     min-height: 24px;
     padding: 0 9px;
+    border: 1px solid var(--edge);
     border-radius: 7px;
     background: var(--field);
     font-size: 12.5px;
@@ -646,19 +671,27 @@
     width: 11px;
     height: 11px;
   }
-  .msg {
-    padding: 2px 0 14px;
+  /* Each mail is a card: who and when on a ground of its own, then the text. */
+  .msg,
+  .collapsed {
+    margin: 0 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: 11px;
+    background: var(--bg);
   }
-  .msg + .msg,
-  .collapsed + .msg {
-    border-top: 1px solid var(--line);
-    padding-top: 16px;
+  .msg {
+    overflow: hidden;
   }
   header {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 16px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--edge);
+    background: var(--head);
+  }
+  .body {
+    padding: 16px 14px;
   }
   .who {
     flex: 1;
@@ -668,7 +701,7 @@
   }
   .addr {
     font-size: 13px;
-    color: var(--mute);
+    color: var(--ink2);
     overflow-wrap: anywhere;
   }
   .side {
@@ -680,7 +713,7 @@
   }
   time {
     font-size: 13px;
-    color: var(--mute);
+    color: var(--ink2);
     white-space: nowrap;
   }
   .when {
@@ -693,12 +726,12 @@
     place-items: center;
     width: 28px;
     height: 28px;
-    margin-right: -6px;
+    margin-left: 4px;
     padding: 0;
-    border: 0;
+    border: 1px solid var(--edge);
     border-radius: 7px;
-    background: transparent;
-    color: var(--mute);
+    background: var(--bg);
+    color: var(--ink2);
   }
   .star:hover {
     background: var(--hover);
@@ -720,11 +753,11 @@
     gap: 5px;
     height: 28px;
     padding: 0 11px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
+    border: 1px solid var(--edge);
+    border-radius: 7px;
     background: var(--bg);
     font-size: 13px;
-    color: var(--ink2);
+    color: var(--ink);
   }
   .chip:hover {
     background: var(--hover);
@@ -747,7 +780,7 @@
   }
   .edit,
   .fail button {
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: 7px;
     background: var(--bg);
     padding: 3px 11px;
@@ -809,10 +842,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 9px 6px;
-    border: 0;
-    border-top: 1px solid var(--line);
-    background: transparent;
+    padding: 9px 14px;
     text-align: left;
     color: var(--ink2);
   }
@@ -834,14 +864,17 @@
     flex: 1;
     color: var(--mute);
   }
-  .answer {
+  .foot {
     flex: none;
-    width: 100%;
+    border-top: 1px solid var(--edge);
+    background: var(--field);
+  }
+  .answer {
     max-width: var(--reading-width);
     margin: 0 auto;
     display: flex;
     gap: 8px;
-    padding: 10px 24px 20px;
+    padding: 11px 20px;
   }
   .full {
     max-width: none;
@@ -851,18 +884,25 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    height: 44px;
-    padding: 0 18px;
-    border: 1px solid var(--line);
-    border-radius: 22px;
+    height: 38px;
+    padding: 0 16px;
+    border: 1px solid var(--edge);
+    border-radius: 9px;
     background: var(--bg);
-    color: var(--ink2);
+    color: var(--ink);
   }
   .answer button:hover {
     background: var(--hover);
   }
   .answer .main {
-    flex: 1;
+    flex: 0 1 auto;
+    border-color: transparent;
+    background: var(--acc);
+    color: var(--onacc);
+    font-weight: 600;
+  }
+  .answer .main:hover {
+    background: color-mix(in srgb, var(--acc) 88%, var(--ink));
   }
   .main span {
     overflow: hidden;
