@@ -12,8 +12,8 @@
 
   const text = strings.prefs.filters;
   const id = $derived(`filter-${account.number}`);
-  const empty: Filter = { id: 0, from: '', to: '', subject: '', label: '', archive: false, read: false, star: false };
-  const conditions = ['from', 'to', 'subject'] as const;
+  const empty: Filter = { id: 0, from: '', to: '', subject: '', text: '', label: '', archive: false, read: false, star: false };
+  const conditions = ['from', 'to', 'subject', 'text'] as const;
 
   let filters = $state<Filter[]>([]);
   let names = $state.raw<string[]>([]);

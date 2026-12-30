@@ -501,6 +501,12 @@ where
             let threads = self.store.thread_ids(self.acct, &stored)?;
             self.bus.emit(CoreEvent::ThreadsChanged(threads));
         }
+        let folders = provider(&self.store)? == Provider::Microsoft;
+        let filtered = filters::run_waiting(&mut self.store, self.acct, folders)?;
+        if !filtered.is_empty() {
+            self.bus.emit(CoreEvent::ThreadsChanged(filtered.clone()));
+        }
+        self.send_filtered(conn, &filtered).await?;
         Ok(stored.len() >= self.cfg.body_slice as usize
             || self.senders.is_some()
             || more_drafts
@@ -543,7 +549,12 @@ where
         let filtered = filters::run(&mut self.store, self.acct, &report.new, folders);
         // New mail is told about once, so also if a filter could not run.
         self.publish(report)?;
-        if filtered?.is_empty() {
+        self.send_filtered(conn, &filtered?).await
+    }
+
+    /// What filters did to `threads` goes to the server now.
+    async fn send_filtered(&mut self, conn: &mut S, threads: &[u64]) -> Result<()> {
+        if threads.is_empty() {
             return Ok(());
         }
         let sent = ops::drain(conn, &mut self.store, self.acct, &self.bus, unix_now()).await?;

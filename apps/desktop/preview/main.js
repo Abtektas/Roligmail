@@ -73,7 +73,7 @@ const threads = (account) =>
   });
 
 const colours = { 1: { Money: 'green', Club: 'orange' } };
-const filters = { 1: [{ id: 1, from: 'news@shop.example', to: '', subject: '', label: 'Money', archive: true, read: true, star: false }] };
+const filters = { 1: [{ id: 1, from: 'news@shop.example', to: '', subject: '', text: 'invoice', label: 'Money', archive: true, read: true, star: false }] };
 let folders = ['Archive 2025', 'Projects', 'Projects/Alpha'];
 // In the address: labels=<how many more>.
 const labelled = { '1-1': ['Club'], '1-2': ['Club/Boats', 'Money'], '1-4': ['Books to read this winter, or next summer'], '2-1': ['Archive 2025'] };

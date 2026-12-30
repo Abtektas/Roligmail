@@ -894,6 +894,46 @@ impl Store {
             .optional()?)
     }
 
+    /// Whether the text of a message has `words` next to each other, as whole
+    /// words. `None`: it is not downloaded yet. No words are in every text.
+    pub(crate) fn text_has(
+        &self,
+        acct: AccountId,
+        gm_msgid: u64,
+        words: &str,
+    ) -> Result<Option<bool>> {
+        if words.is_empty() {
+            return Ok(Some(true));
+        }
+        if let BodyState::None | BodyState::Fetching = self.body_state(acct, gm_msgid)? {
+            return Ok(None);
+        }
+        let phrase = format!("body_text : \"{}\"", normalize(words).replace('"', " "));
+        let found = self
+            .conn
+            .prepare_cached(
+                "SELECT 1 FROM messages_fts WHERE messages_fts MATCH ?3 AND rowid =
+                   (SELECT id FROM messages WHERE account_id = ?1 AND gm_msgid = ?2)",
+            )?
+            .exists(params![acct, gm_msgid as i64, phrase])?;
+        Ok(Some(found))
+    }
+
+    /// Whether a filter may still do something to a message that waited for
+    /// its text. `inbox`: only in the Inbox; else not in Spam or Trash.
+    pub(crate) fn can_filter(&self, acct: AccountId, gm_msgid: u64, inbox: bool) -> Result<bool> {
+        if inbox {
+            return Ok(!self.with_label(acct, &[gm_msgid], "\\Inbox")?.is_empty());
+        }
+        Ok(self
+            .conn
+            .prepare_cached(
+                "SELECT 1 FROM messages m JOIN folders f ON f.id = m.folder_id
+                 WHERE m.account_id = ?1 AND m.gm_msgid = ?2 AND f.special_use = '\\All'",
+            )?
+            .exists(params![acct, gm_msgid as i64])?)
+    }
+
     /// Messages whose body is not downloaded yet.
     pub fn pending_bodies(&self, acct: AccountId) -> Result<u32> {
         Ok(self.conn.query_row(

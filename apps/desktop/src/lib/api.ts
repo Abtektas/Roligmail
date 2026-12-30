@@ -36,6 +36,7 @@ export interface Filter {
   /** Cc too. */
   to: string;
   subject: string;
+  text: string;
   /** At Microsoft a folder; empty: none. */
   label: string;
   archive: boolean;

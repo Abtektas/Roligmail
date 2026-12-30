@@ -26,7 +26,7 @@ so reading, searching and moving between messages never waits on the network.
   of Microsoft 365 are listed in the same place: mail can be moved to them, and they
   can be made, renamed and deleted. Both can have a colour, on this computer only.
 - Filters, in Settings: new mail in the Inbox gets a label or goes to a folder, is
-  archived, marked as read or starred by its sender, recipients or subject. A filter
+  archived, marked as read or starred by its sender, recipients, subject or text. A filter
   can start from a mail, and can sort the mail that is in the Inbox already.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
@@ -83,7 +83,7 @@ Planned features and jobs to pick up are in the roadmap, under
 | Sync, search, reading | In use with a real mailbox of about 50,000 mails |
 | Archive, delete, spam, undo | By hand on a real account, when they were built |
 | Stars | By hand on a real account on 2026-12-25: set and removed in the list and in an open mail, and undone; Gmail had each change |
-| Labels, filters, tables | By hand on a real Gmail account with a build of 2026-12-30: creating, adding, removing, undoing and renaming a label, filters and sorting the Inbox with one, and a table in a mail |
+| Labels, filters, tables | By hand on a real Gmail account with a build of 2026-12-30: creating, adding, removing, undoing, renaming, colouring and deleting a label, filters and sorting the Inbox with one, a table in a mail and a large picture pasted into one |
 | Sending, with undo | By hand on a real account: undo when it was built (2026-12-14); a mail to the own address with an undo time of 30 seconds, from the installed app, on 2026-12-24 |
 | Forwarding | One mail with 4 inline images and a file, to the own address, on 2026-12-25: all arrived unchanged, with the colours and layout of the original. See the known problems |
 | Uploading, replacing and removing a draft | Once on a real account. The later fixes have automated tests only |
@@ -122,8 +122,8 @@ Planned features and jobs to pick up are in the roadmap, under
   on one network. The log would say `IDLE connection failed`.
 - VoiceOver by ear, and the window's place with an external display.
 - A star set in Gmail that shows up here.
-- Labels with a real account: deleting one, and letters such as ş or å in its name.
-  The tests ran against a made-up server.
+- Labels with letters such as ş or å in the name, with a real account. The tests ran
+  against a made-up server.
 - Sending at a chosen time, with a real account.
 - Snoozing with a real account.
 - Invitations: files that Outlook, Google Calendar or others really send, and whether
@@ -134,7 +134,7 @@ Planned features and jobs to pick up are in the roadmap, under
   that it does not.
 - Moving mail to a folder of Microsoft 365, and making, renaming and deleting
   folders there, with a real account.
-- Filters at Microsoft 365, with a real account.
+- Filters at Microsoft 365, and filters on the text of a mail, with a real account.
 - Mails and drafts of more than 3 MB at Microsoft 365, whose large attachments
   go up one by one, with a real account.
 - Sending after a sign-in with an app password.
@@ -163,8 +163,9 @@ Planned features and jobs to pick up are in the roadmap, under
   a check whether a certificate was revoked, smart cards on macOS, and search in
   encrypted mail. What was decrypted stays in memory only, so the card is needed
   again after a restart.
-- Filters work only while Roligmail runs, and look at the sender, the recipients and
-  the subject only. Those of Gmail and Outlook are not shown. The colours
+- Filters work only while Roligmail runs. One that looks at the text of a mail works
+  once the text is downloaded, so the mail can be announced before it is archived.
+  Those of Gmail and Outlook are not shown. The colours
   that labels have in Gmail are not shown.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.

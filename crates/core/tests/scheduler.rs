@@ -809,6 +809,54 @@ async fn mail_that_a_filter_archives_is_not_announced() {
     r.handle.shutdown().await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_filter_on_the_text_waits_for_the_text() {
+    let mut r = start(mailbox(3), None);
+    tokio::time::sleep(MIN).await;
+    let mut store = Store::open(&r.db).unwrap();
+    let (acct, _) = store.first_account().unwrap().unwrap();
+    let first = Filter {
+        subject: "report".into(),
+        archive: true,
+        ..Filter::default()
+    };
+    let paid = Filter {
+        from: "shop@example.com".into(),
+        text: "Şu fatura".into(),
+        label: "Money".into(),
+        archive: true,
+        ..Filter::default()
+    };
+    filters::save(&mut store, &[first, paid]).unwrap();
+    drain(&mut r.rx);
+    let raw = |text: &str| {
+        let head = "From: a@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n";
+        format!("{head}{text}").into_bytes()
+    };
+    for (id, from, subject, text) in [
+        (4, "shop@example.com", "Hi", "Ekte su\r\nfatura, var"),
+        (5, "shop@example.com", "Hi", "fatura su"),
+        (6, "bob@example.com", "Hi", "su fatura"),
+        (7, "shop@example.com", "The report", "su fatura"),
+    ] {
+        r.fake.set_raw(id as u32, raw(text));
+        r.fake.add(MessageMeta {
+            from: from.into(),
+            subject: subject.into(),
+            ..meta(id, id, id as i64, Flags::empty(), &["\\Inbox"])
+        });
+    }
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let inbox = store.with_label(acct, &[4, 5, 6, 7], "\\Inbox").unwrap();
+    let money = store.with_label(acct, &[4, 5, 6, 7], "Money").unwrap();
+    assert_eq!((inbox, money), (vec![5, 6], vec![4, 7]));
+    assert_eq!(
+        store.kv_get("filters_waiting").unwrap().as_deref(),
+        Some("[]")
+    );
+    r.handle.shutdown().await;
+}
+
 #[tokio::test]
 async fn snoozed_mail_comes_back_by_itself_and_is_announced() {
     let mut r = start(mailbox(3), None);

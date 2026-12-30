@@ -199,7 +199,7 @@ test('a_signature_is_written_and_saved', async () => {
 });
 
 test('a_filter_is_made_changed_and_removed', async () => {
-  const f: Filter = { id: 0, from: 'news', to: '', subject: '', label: 'Shops', archive: true, read: false, star: false };
+  const f: Filter = { id: 0, from: 'news', to: '', subject: '', text: '', label: 'Shops', archive: true, read: false, star: false };
   const read = vi.spyOn(api, 'filters').mockResolvedValue([]);
   vi.spyOn(api, 'labels').mockResolvedValue(['Shops']);
   const save = vi.spyOn(api, 'saveFilter').mockRejectedValueOnce('refused: say what the filter does').mockResolvedValue();
