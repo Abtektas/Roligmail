@@ -12,6 +12,7 @@
   import Icon from './Icon.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import LabelPicker from './LabelPicker.svelte';
+  import { labelColours, paint } from './labelColours';
   import { canLabel, canMove, setLabel } from './labels';
   import { filterLike } from './newFilter';
   import LinkDialog from './LinkDialog.svelte';
@@ -315,6 +316,7 @@
         <ul class="labels" aria-label={strings.labels.title}>
           {#each labels as name (name)}
             <li>
+              {#if paint($labelColours, [accountOf(thrid)], name)}<span class="colour" style:background={paint($labelColours, [accountOf(thrid)], name)}></span>{/if}
               <bdi>{name}</bdi>
               {#if labelled}
                 <button title={strings.labels.remove(name)} aria-label={strings.labels.remove(name)} onclick={() => setLabel(thrid, name, false, thread?.subject || strings.noSubject)}>
@@ -567,6 +569,13 @@
     font-size: 12.5px;
     color: var(--ink2);
     overflow-wrap: anywhere;
+  }
+  .colour {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
   }
   .labels button {
     flex: none;

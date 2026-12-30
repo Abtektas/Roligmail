@@ -20,8 +20,8 @@ so reading, searching and moving between messages never waits on the network.
   views. The Inbox can show only unread mail.
 - Gmail's labels: a view for each, and putting them on a conversation, taking them
   off and creating new ones, with undo, and renaming and deleting them. The folders
-  of Microsoft 365 are listed in the same place: mail can be moved to them, and they can be made,
-  renamed and deleted.
+  of Microsoft 365 are listed in the same place: mail can be moved to them, and they
+  can be made, renamed and deleted. Both can have a colour, on this computer only.
 - Filters, in Settings: new mail in the Inbox gets a label or goes to a folder, is
   archived, marked as read or starred by its sender, recipients or subject. A filter
   can start from a mail, and can sort the mail that is in the Inbox already.
@@ -143,8 +143,8 @@ Planned features and jobs to pick up are in the roadmap, under
   encrypted mail. What was decrypted stays in memory only, so the card is needed
   again after a restart.
 - Filters work only while Roligmail runs, and look at the sender, the recipients and
-  the subject only. Those of Gmail and Outlook are not shown. Labels cannot be given a colour here, and one
-  without mail is not listed.
+  the subject only. Those of Gmail and Outlook are not shown. The colours
+  that labels have in Gmail are not shown, and a label without mail is not listed.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.
 - Windows, and Linux packages other than the `.deb` and an AppImage.

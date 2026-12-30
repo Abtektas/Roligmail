@@ -54,6 +54,8 @@ pub struct ThreadSummary {
     pub has_attachments: bool,
     /// Some message of the thread in All Mail has a star.
     pub starred: bool,
+    /// The user's labels on its messages in All Mail.
+    pub labels: Vec<String>,
 }
 
 /// What a notification needs to know about a new Inbox message.
@@ -248,7 +250,14 @@ pub(super) fn list(
                        GROUP BY from_addr, from_email ORDER BY d) p),
                 EXISTS (SELECT 1 FROM messages m
                         WHERE m.account_id = t.account_id AND m.gm_thrid = t.id
-                          AND (m.flags & 2) <> 0 AND {all_mail})
+                          AND (m.flags & 2) <> 0 AND {all_mail}),
+                (SELECT json_group_array(name) FROM
+                   (SELECT DISTINCT l.name FROM messages m
+                    JOIN message_labels ml ON ml.message_id = m.id
+                    JOIN labels l ON l.id = ml.label_id
+                    WHERE m.account_id = t.account_id AND m.gm_thrid = t.id
+                      AND substr(l.name, 1, 1) <> '\\' AND {all_mail}
+                    ORDER BY l.name))
          FROM threads t
          WHERE t.account_id = ?
            AND {matches}
@@ -270,6 +279,7 @@ pub(super) fn list(
             snippet: r.get(6)?,
             has_attachments: r.get(7)?,
             starred: r.get(9)?,
+            labels: serde_json::from_str(&r.get::<_, String>(10)?).unwrap_or_default(),
         })
     })?;
     Ok(rows.collect::<std::result::Result<_, _>>()?)

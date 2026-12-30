@@ -1067,7 +1067,12 @@ async fn a_filter_sorts_the_mail_that_is_there_and_can_be_undone() {
     svc.save_filter(news).unwrap();
     assert!(svc.run_filter(7).is_err());
     let count = |view: View| svc.list_threads(view, None, 1000).unwrap().len();
-    let shops = || count(View::Label("Shops".into()));
+    let shops = || {
+        let rows = svc.list_threads(View::Label("Shops".into()), None, 1000);
+        let rows = rows.unwrap();
+        assert!(rows.iter().all(|t| t.labels == ["Shops"]));
+        rows.len()
+    };
     let inbox = || count(View::Inbox(Category::Primary));
     let before = inbox();
 
@@ -1154,8 +1159,17 @@ async fn filters_sort_new_mail_in_the_inbox() {
     check();
     assert_eq!(fake.write_calls().len(), calls, "once for each mail");
 
-    // A filter follows its label, and goes with it.
+    // A filter follows its label, and goes with it. So does a colour.
+    svc.set_label_colour("Shops", Some("red")).unwrap();
+    svc.set_label_colour("Money", Some("teal")).unwrap();
+    assert!(svc.set_label_colour("Money", Some("url(x)")).is_err());
     svc.rename_label("Shops", "Buy").await.unwrap();
+    let colours = || -> Vec<_> { svc.label_colours().unwrap().into_iter().collect() };
+    let (teal, red) = (
+        ("Money".into(), "teal".into()),
+        ("Buy".into(), "red".into()),
+    );
+    assert_eq!(colours(), [red, teal.clone()]);
     let mut kept = svc.filters().unwrap();
     assert_eq!((kept[0].id, kept[0].label.as_str()), (1, "Buy"));
     kept[0].read = false;
@@ -1167,6 +1181,9 @@ async fn filters_sort_new_mail_in_the_inbox() {
         (2, false, "Buy")
     );
     svc.delete_label("Buy").await.unwrap();
+    assert_eq!(colours(), [teal]);
+    svc.set_label_colour("Money", None).unwrap();
+    assert!(colours().is_empty());
     let left = svc.filters().unwrap();
     assert_eq!((left.len(), left[0].label.as_str()), (1, "Money"));
 }

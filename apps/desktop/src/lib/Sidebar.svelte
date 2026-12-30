@@ -4,6 +4,7 @@
   import { strings } from './strings';
   import { healthStatus } from './healthStatus';
   import { STAR } from './actionIcons';
+  import { labelColours, paint, setColour } from './labelColours';
   import { labelTree, type wording } from './labels';
   import RowMenu from './RowMenu.svelte';
 
@@ -78,6 +79,8 @@
 
   const rows = $derived(labelTree(labels));
 
+  const colour = $derived((name: string) => paint($labelColours, all ? accounts.map((a) => a.number) : account === null ? [] : [account], name));
+
   /** The menu of a label. */
   let menu = $state<{ name: string; x: number; y: number } | null>(null);
   const openMenu = (name: string) => (e: MouseEvent) => {
@@ -140,6 +143,7 @@
       {#each rows as l (l.name)}
         {const current = $derived(page === 'list' && view === labelView(l.name))}
         <button class="item name" aria-current={current ? 'page' : undefined} aria-label={l.name} title={l.name} style:padding-left="{12 + 12 * Math.min(l.depth, 4)}px" onclick={() => onselect(labelView(l.name))} oncontextmenu={openMenu(l.name)}>
+          {#if colour(l.name)}<span class="colour" style:background={colour(l.name)}></span>{/if}
           <span class="label">{l.short}</span>
         </button>
       {/each}
@@ -168,6 +172,9 @@
       { title: labelText.rename, run: pick(onrename) },
       { title: labelText.delete, danger: true, run: pick(ondelete) },
     ]}
+    colour={account === null
+      ? undefined
+      : { now: colour(menu.name), pick: (c) => pick((name) => void setColour(account, name, c))() }}
     onclose={() => (menu = null)}
   />
 {/if}
@@ -303,6 +310,13 @@
   .item.name {
     height: 30px;
     font-size: 13.5px;
+  }
+  .colour {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: -3px;
+    border-radius: 50%;
   }
   .pick {
     display: none;

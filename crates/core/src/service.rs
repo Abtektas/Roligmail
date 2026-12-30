@@ -9,6 +9,7 @@ use crate::accounts::{self, AccountNo, InAccount};
 use crate::ai::Maker;
 use crate::auth::{AppPassword, KeychainStore, Login, OAuthClient, Provider, TokenManager};
 use crate::blobs::{BlobHash, BlobStore};
+use crate::colours;
 use crate::compose::import;
 use crate::compose::mime::{ComposeError, MAX_SEND_BYTES, build, parse_address, random_hex};
 use crate::compose::prefill::{self, Original, addr_key, mailbox_key};
@@ -40,7 +41,7 @@ use crate::sync::scheduler::{
 use crate::sync::{initial, unix_now};
 use crate::translate::{self, Outcome};
 use crate::{AccountId, AuthError, CoreError, Result};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -771,6 +772,7 @@ where
         let mut store = self.lock();
         store.rename_label(self.acct, from, &to)?;
         filters::follow_label(&mut store, from, Some(&to), true)?;
+        colours::follow_label(&mut store, from, Some(&to), true)?;
         Ok(to)
     }
 
@@ -792,7 +794,18 @@ where
             }
         }
         store.delete_label(self.acct, name)?;
-        filters::follow_label(&mut store, name, None, folder)
+        filters::follow_label(&mut store, name, None, folder)?;
+        colours::follow_label(&mut store, name, None, folder)
+    }
+
+    /// The colours of labels and folders, by their names.
+    pub fn label_colours(&self) -> Result<BTreeMap<String, String>> {
+        colours::list(&self.lock())
+    }
+
+    /// One of [`colours::COLOURS`], or `None` for no colour.
+    pub fn set_label_colour(&self, label: &str, colour: Option<&str>) -> Result<()> {
+        colours::set(&mut self.lock(), label, colour)
     }
 
     /// What happens by itself to new mail in the Inbox, in the order it was made.

@@ -393,6 +393,7 @@ const row = (account: number, i: number): Thread => ({
   messageCount: 1,
   hasAttachments: false,
   starred: false,
+  labels: [],
 });
 const allButton = () => screen.queryByRole('button', { name: strings.accounts.all });
 /** The window with the mail of both accounts. */
@@ -446,6 +447,27 @@ test('all_accounts_list_each_label_once', async () => {
   send['threads-changed']({ account: 1, ids: [] });
   await flush();
   expect(names()).toEqual(['Bills']);
+});
+
+test('a_label_gets_a_colour_from_its_menu', async () => {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(340);
+  vi.spyOn(api, 'health').mockResolvedValue(health(null));
+  vi.spyOn(api, 'labels').mockResolvedValue(['Bills', 'Work']);
+  vi.mocked(api.listThreads).mockResolvedValue([{ ...row(1, 7), labels: ['Bills', 'Work'] }]);
+  const read = vi.spyOn(api, 'labelColours').mockResolvedValue({ Work: 'teal', Bills: 'unknown' });
+  const set = vi.spyOn(api, 'setLabelColour').mockResolvedValue();
+  render(App);
+  await flush();
+  const dots = () => screen.queryAllByRole('img').map((i) => i.title).filter(Boolean);
+  expect(dots()).toEqual(['Work']);
+
+  await fireEvent.contextMenu(screen.getByRole('button', { name: 'Bills' }));
+  read.mockResolvedValue({ Work: 'teal', Bills: 'red' });
+  await fireEvent.click(screen.getByRole('menuitemradio', { name: strings.colours.names.red }));
+  await flush();
+  expect(set).toHaveBeenCalledExactlyOnceWith(1, 'Bills', 'red');
+  expect([dots(), screen.queryByRole('menu')]).toEqual([['Bills', 'Work'], null]);
 });
 
 test('a_row_of_all_accounts_names_its_account_and_acts_in_it', async () => {

@@ -415,6 +415,7 @@ pub struct Thread {
     pub snippet: Option<String>,
     pub has_attachments: bool,
     pub starred: bool,
+    pub labels: Vec<String>,
 }
 
 impl Thread {
@@ -430,6 +431,7 @@ impl Thread {
             snippet: t.snippet,
             has_attachments: t.has_attachments,
             starred: t.starred,
+            labels: t.labels,
         }
     }
 }
