@@ -3,6 +3,9 @@
 //! They run here, when the sync finds new mail, and not on the mail server:
 //! neither IMAP nor the permissions we ask for reach the filters there. What
 //! they do goes through the queue of actions, as if the user had done it.
+//!
+//! The text of a mail comes after its headers, so a filter that looks at the
+//! text runs a little later than the others: [`run_waiting`].
 
 use crate::gmail::labels;
 use crate::search::fold;
@@ -13,6 +16,10 @@ use std::collections::BTreeSet;
 
 /// Where the filters of an account are kept, as JSON.
 const KEY: &str = "filters";
+/// The mails that wait for their text, as a JSON list.
+const WAITING_KEY: &str = "filters_waiting";
+/// Most mails that wait; the oldest are forgotten first.
+const WAITING_MAX: usize = 5000;
 /// Longest text to look for, in characters.
 const TEXT_MAX: usize = 200;
 
@@ -28,6 +35,8 @@ pub struct Filter {
     /// In one of the recipients, Cc too.
     pub to: String,
     pub subject: String,
+    /// In the text of the mail.
+    pub text: String,
     /// A label to put on; at Microsoft 365 the folder to move to. Empty: none.
     pub label: String,
     /// Out of the Inbox.
@@ -47,7 +56,13 @@ impl Filter {
     /// Tidied, or the reason why it cannot be one. `folders`: at Microsoft 365.
     pub fn checked(mut self, folders: bool) -> Result<Filter> {
         let refused = |why: &str| Err(CoreError::Refused(why.into()));
-        for text in [&mut self.from, &mut self.to, &mut self.subject] {
+        let texts = [
+            &mut self.from,
+            &mut self.to,
+            &mut self.subject,
+            &mut self.text,
+        ];
+        for text in texts {
             *text = text.trim().to_owned();
             if text.chars().count() > TEXT_MAX {
                 return refused("a text to look for is too long");
@@ -64,7 +79,10 @@ impl Filter {
         if folders && !self.label.is_empty() {
             self.archive = false; // The move takes it out of the Inbox.
         }
-        if self.from.is_empty() && self.to.is_empty() && self.subject.is_empty() {
+        if [&self.from, &self.to, &self.subject, &self.text]
+            .iter()
+            .all(|t| t.is_empty())
+        {
             return refused("say which mail the filter is for");
         }
         if self.label.is_empty() && !self.archive && !self.read && !self.star {
@@ -73,6 +91,7 @@ impl Filter {
         Ok(self)
     }
 
+    /// Whether it is for this mail, as far as the headers tell.
     fn matches(&self, mail: &Headers) -> bool {
         has_words(&mail.from, &self.from)
             && (self.to.is_empty() || mail.to.iter().any(|t| has_words(t, &self.to)))
@@ -178,43 +197,124 @@ pub(crate) fn run(
         true => return Ok(Vec::new()),
         false => list(store)?,
     };
-    let mut threads = Vec::new();
     if filters.is_empty() {
-        return Ok(threads);
+        return Ok(Vec::new());
     }
-    let mut count = 0;
+    let mut waiting = Vec::new();
+    let mut out = Vec::new();
     for id in store.with_label(acct, ids, "\\Inbox")? {
-        let Some(mail) = store.headers(acct, id)? else {
-            continue;
-        };
-        let mut does: Vec<(OpKind, Option<&str>)> = Vec::new();
-        for f in filters.iter().filter(|f| f.matches(&mail)) {
-            for (kind, label) in f.does(folders) {
-                // A mail has one folder: that of the first filter.
-                let again = match kind {
-                    OpKind::SetLabel(_) => does.contains(&(kind, label)),
-                    _ => does.iter().any(|(k, _)| *k == kind),
-                };
-                if !again {
-                    does.push((kind, label));
-                }
-            }
-        }
-        if folders && does.iter().any(|(k, _)| *k == OpKind::Move) {
-            does.retain(|(k, _)| *k != OpKind::Archive);
-        }
-        does.sort_by_key(|(k, _)| *k == OpKind::Archive);
-        if !does.is_empty() {
-            count += 1;
-            threads.extend(store.apply_filtered(acct, id, &does)?);
+        let (threads, waits) = use_on(store, acct, id, &filters, folders)?;
+        out.push(threads);
+        if waits {
+            waiting.push(id);
         }
     }
+    if !waiting.is_empty() {
+        let mut all = self::waiting(store)?;
+        all.retain(|id| !waiting.contains(id));
+        all.extend(waiting);
+        all.drain(..all.len().saturating_sub(WAITING_MAX));
+        save_waiting(store, &all)?;
+    }
+    Ok(changed(out))
+}
+
+/// Does what the filters on the text say to the mails whose text came since
+/// [`run`]. Returns the threads that changed.
+pub(crate) fn run_waiting(store: &mut Store, acct: AccountId, folders: bool) -> Result<Vec<u64>> {
+    let before = waiting(store)?;
+    if before.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut filters = list(store)?;
+    filters.retain(|f| !f.text.is_empty());
+    let mut after = Vec::new();
+    let mut out = Vec::new();
+    for id in &before {
+        // Another filter may have archived it. A folder takes mail from the
+        // Inbox only.
+        if filters.is_empty() || !store.can_filter(acct, *id, folders)? {
+            continue;
+        }
+        let (threads, waits) = use_on(store, acct, *id, &filters, folders)?;
+        out.push(threads);
+        if waits {
+            after.push(*id);
+        }
+    }
+    if after != before {
+        save_waiting(store, &after)?;
+    }
+    Ok(changed(out))
+}
+
+fn waiting(store: &Store) -> Result<Vec<u64>> {
+    let kept = store.kv_get(WAITING_KEY)?;
+    Ok(kept
+        .and_then(|l| serde_json::from_str(&l).ok())
+        .unwrap_or_default())
+}
+
+fn save_waiting(store: &mut Store, ids: &[u64]) -> Result<()> {
+    let list = serde_json::to_string(ids).map_err(|e| CoreError::Parse(e.to_string()))?;
+    store.kv_set(WAITING_KEY, &list)
+}
+
+/// The threads that changed, for each mail.
+fn changed(mails: Vec<Vec<u64>>) -> Vec<u64> {
+    let count = mails.iter().filter(|t| !t.is_empty()).count();
     if count > 0 {
         tracing::info!(count, "new mail filtered");
     }
+    let mut threads = mails.concat();
     threads.sort_unstable();
     threads.dedup();
-    Ok(threads)
+    threads
+}
+
+/// Uses `filters` on one mail. Returns the threads that changed, and whether
+/// one of them needs its text, which is not here yet.
+fn use_on(
+    store: &mut Store,
+    acct: AccountId,
+    id: u64,
+    filters: &[Filter],
+    folders: bool,
+) -> Result<(Vec<u64>, bool)> {
+    let Some(mail) = store.headers(acct, id)? else {
+        return Ok((Vec::new(), false));
+    };
+    let mut waits = false;
+    let mut does: Vec<(OpKind, Option<&str>)> = Vec::new();
+    for f in filters.iter().filter(|f| f.matches(&mail)) {
+        match store.text_has(acct, id, &f.text)? {
+            Some(true) => {}
+            Some(false) => continue,
+            None => {
+                waits = true;
+                continue;
+            }
+        }
+        for (kind, label) in f.does(folders) {
+            // A mail has one folder: that of the first filter.
+            let again = match kind {
+                OpKind::SetLabel(_) => does.contains(&(kind, label)),
+                _ => does.iter().any(|(k, _)| *k == kind),
+            };
+            if !again {
+                does.push((kind, label));
+            }
+        }
+    }
+    if folders && does.iter().any(|(k, _)| *k == OpKind::Move) {
+        does.retain(|(k, _)| *k != OpKind::Archive);
+    }
+    does.sort_by_key(|(k, _)| *k == OpKind::Archive);
+    let threads = match does.is_empty() {
+        true => Vec::new(),
+        false => store.apply_filtered(acct, id, &does)?,
+    };
+    Ok((threads, waits))
 }
 
 /// Messages in one entry of the queue.
@@ -230,7 +330,9 @@ pub(crate) fn sort_inbox(
 ) -> Result<(Applied, u32)> {
     let mut mails = Vec::new();
     for id in store.all_with_label(acct, "\\Inbox")? {
-        if store.headers(acct, id)?.is_some_and(|m| filter.matches(&m)) {
+        if store.headers(acct, id)?.is_some_and(|m| filter.matches(&m))
+            && store.text_has(acct, id, &filter.text)? == Some(true)
+        {
             mails.push(id);
         }
     }
