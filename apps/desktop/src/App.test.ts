@@ -426,6 +426,27 @@ test('all_accounts_show_together_with_counts_and_troubles_of_each', async () => 
   expect(screen.queryByText(new RegExp(strings.signedOut))).toBeNull();
 });
 
+test('all_accounts_list_each_label_once', async () => {
+  vi.spyOn(api, 'health').mockResolvedValue(health(null));
+  const read = vi.spyOn(api, 'labels').mockImplementation(async (n) => (n === 2 ? ['Trips', 'Work'] : ['Bills', 'Work']));
+  await showAll();
+  const list = () => within(screen.getByRole('group', { name: strings.labels.title }));
+  const names = () => list().getAllByRole('button').map((b) => b.title);
+  expect(names()).toEqual(['Bills', 'Trips', 'Work']);
+  await fireEvent.click(list().getByRole('button', { name: 'Work' }));
+  await flush();
+  expect(vi.mocked(api.listThreads).mock.lastCall![0]).toBe('label:Work');
+  // A name can be in several accounts, so it is changed in one of them.
+  await fireEvent.contextMenu(list().getByRole('button', { name: 'Work' }));
+  expect(screen.queryByRole('menu')).toBeNull();
+
+  // An account that cannot be read does not hide the others.
+  read.mockImplementation(async (n) => (n === 2 ? Promise.reject('closed') : ['Bills']));
+  send['threads-changed']({ account: 1, ids: [] });
+  await flush();
+  expect(names()).toEqual(['Bills']);
+});
+
 test('a_row_of_all_accounts_names_its_account_and_acts_in_it', async () => {
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(340);
