@@ -252,7 +252,7 @@
       })),
       { id: 'new', title: strings.newMail, run: writeNew },
       { id: 'sync', title: strings.diag.syncNow, run: () => void Promise.all(shownNumbers.map(api.syncNow)).catch(() => show('diagnostics')) },
-      ...(['primary', ...(tabs ? (['promotions'] as const) : []), 'starred'] as const).map(folder),
+      ...(['primary', ...(tabs ? (['promotions'] as const) : []), 'starred', 'snoozed'] as const).map(folder),
       go('drafts', strings.drafts, () => show('drafts')),
       ...(['sent', 'all', 'spam', 'trash'] as const).map(folder),
       ...labelItems(),

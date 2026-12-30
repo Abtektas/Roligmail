@@ -609,3 +609,20 @@ describe('labels', () => {
     expect(move).toHaveBeenLastCalledWith('1', 'Work/New');
   });
 });
+
+test('the_snoozed_view_says_when_mail_comes_back_and_can_stop_it', async () => {
+  const back = Math.floor(new Date(2031, 0, 6, 8).getTime() / 1000);
+  vi.spyOn(api, 'snooze').mockResolvedValue();
+  render(App);
+  await flush();
+  vi.mocked(api.listThreads).mockResolvedValue([{ ...mail(1), snoozedUntil: back }]);
+  await fireEvent.click(screen.getByRole('button', { name: strings.views.snoozed }));
+  await flush();
+  expect(api.listThreads).toHaveBeenLastCalledWith('snoozed', null, 100, null);
+  expect(within(row(1)).getByText('Mon 6 Jan 2031, 08:00')).toBeTruthy();
+  await fireEvent.contextMenu(row(1));
+  await flush();
+  await fireEvent.click(screen.getByText(strings.snooze.stop));
+  await flush();
+  expect(api.snooze).toHaveBeenLastCalledWith('1', null);
+});

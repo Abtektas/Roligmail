@@ -106,6 +106,8 @@ function thread(id) {
   return { thrid: id, subject: t.subject, scope: 'mail', scopes: ['mail'], messages };
 }
 
+/** Until when. */
+const snoozed = new Map();
 const change = {
   star: (id) => starred.add(id),
   unstar: (id) => starred.delete(id),
@@ -158,7 +160,11 @@ Object.assign(api, {
   forgetSender: async (number, sender) => void (senders[number] = senders[number].filter((s) => s !== sender)),
   unreadCounts: async (account = shownAccount()) => ({ primary: [...unread].filter((id) => id.startsWith(`${account}-`)).length, promotions: Number(q.get('p') ?? 1823), spam: 0 }),
   listThreads: async (view, _cursor, _limit, keep) =>
-    newest(showing().flatMap(threads)).filter((t) => (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred) && (!view.startsWith('label:') || labelled[t.thrid]?.includes(view.slice(6)))),
+    newest(showing().flatMap(threads)).map((t) => ({ ...t, snoozedUntil: snoozed.get(t.thrid) ?? null })).filter((t) => (view === 'snoozed') === !!t.snoozedUntil && (!keep || t.unread || keep.includes(t.thrid)) && (view !== 'starred' || t.starred) && (!view.startsWith('label:') || labelled[t.thrid]?.includes(view.slice(6)))),
+  snooze: async (id, until) => {
+    if (until) snoozed.set(id, until);
+    else snoozed.delete(id);
+  },
   labels: async (account = shownAccount()) => [...new Set(Object.entries(labelled).filter(([id]) => id.startsWith(`${account}-`)).flatMap(([, names]) => names))].sort(),
   labelColours: async (n) => colours[n] ?? {},
   setLabelColour: async (n, name, colour) => void (colours[n] = { ...colours[n], [name]: colour ?? undefined }),

@@ -1238,3 +1238,72 @@ async fn filters_sort_new_mail_in_the_inbox() {
     let left = svc.filters().unwrap();
     assert_eq!((left.len(), left[0].label.as_str()), (1, "Money"));
 }
+
+#[tokio::test]
+async fn a_snoozed_conversation_leaves_the_inbox_and_comes_back_on_top() {
+    use roligmail_core::store::Woken;
+    let dir = tempfile::tempdir().unwrap();
+    let mut fake = FakeImap::default();
+    let seen = Flags::SEEN;
+    // Conversation 1: two mails in the Inbox, an own answer that is not.
+    fake.add(meta(1, 1, 100, seen, &["\\Inbox"]));
+    fake.add(meta(2, 1, 200, seen, &["\\Inbox"]));
+    fake.add(meta(3, 1, 300, seen, &["\\Sent"]));
+    fake.add(meta(4, 4, 400, seen, &["\\Inbox"]));
+    fake.add(meta(5, 5, 500, seen, &[]));
+    let svc = service(&dir, &fake);
+    svc.sync_once().await.unwrap();
+    let ids = |view: View| -> Vec<u64> {
+        let rows = svc.list_threads(view, None, 10).unwrap();
+        rows.iter().map(|t| t.thrid).collect()
+    };
+    let inbox = || ids(View::Inbox(Category::Primary));
+    let now = common::now();
+    let later = now + 3600;
+
+    assert!(svc.snooze(1, now - 1).is_err());
+    assert!(matches!(svc.snooze(99, later), Err(CoreError::NotFound)));
+    svc.snooze(1, later).unwrap();
+    assert_eq!((inbox(), ids(View::Snoozed)), (vec![4], vec![1]));
+    let row = svc.list_threads(View::Snoozed, None, 10).unwrap().remove(0);
+    assert_eq!(row.snoozed_until, Some(later));
+
+    // Taken back: as it was, also at the server.
+    svc.unsnooze(1).unwrap();
+    assert_eq!((inbox(), ids(View::Snoozed)), (vec![4, 1], vec![]));
+    svc.sync_once().await.unwrap();
+    assert_eq!(inbox(), [4, 1]);
+
+    // Again, with another time; and one that was not in the Inbox.
+    svc.snooze(1, later).unwrap();
+    svc.snooze(1, later + 60).unwrap();
+    svc.snooze(5, later + 120).unwrap();
+    svc.sync_once().await.unwrap();
+    let mut store = Store::open(&svc.db_path()).unwrap();
+    assert_eq!(store.next_snoozed_at().unwrap(), Some(later + 60));
+    let mut wake = |at| store.wake_snoozed(svc.account(), false, at).unwrap();
+    assert_eq!(wake(later), Woken::default());
+    let back = wake(later + 90);
+    assert_eq!((back.threads, back.messages), (vec![1], vec![2]));
+    assert_eq!(inbox(), [1, 4]);
+    assert_eq!(ids(View::Snoozed), [5]);
+    let messages = svc.get_thread(1).unwrap().messages;
+    let of = |id: u64| messages.iter().find(|m| m.gm_msgid == id).unwrap();
+    assert!(!of(2).flags.contains(seen) && of(1).flags.contains(seen));
+    assert!(!of(3).labels.contains(&"\\Inbox".to_owned()));
+    // The server has it too, and a sync leaves its place.
+    svc.sync_once().await.unwrap();
+    assert_eq!(inbox(), [1, 4]);
+
+    // An answer brings a conversation back early; one in Trash stays there.
+    svc.snooze(4, later).unwrap();
+    svc.act(5, Scope::Mail, Action::Trash).unwrap();
+    svc.sync_once().await.unwrap();
+    fake.add(meta(6, 4, 600, Flags::empty(), &["\\Inbox"]));
+    svc.sync_once().await.unwrap();
+    let mut store = Store::open(&svc.db_path()).unwrap();
+    let mut wake = |at| store.wake_snoozed(svc.account(), false, at).unwrap();
+    assert_eq!(wake(later + 300), Woken::default());
+    assert_eq!(store.next_snoozed_at().unwrap(), None);
+    assert!(!inbox().contains(&5));
+}

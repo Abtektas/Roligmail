@@ -18,6 +18,9 @@
   import { canLabel, canMove } from './labels';
   import { filterLikeThread } from './newFilter';
   import RowMenu from './RowMenu.svelte';
+  import { formatSendTime } from './sendLater';
+  import { unsnooze } from './snooze';
+  import SnoozeDialog from './SnoozeDialog.svelte';
   import { soon } from './soon';
   import { isInboxView, isNavKey, nextAfterRemoval, nextIndex, removesRow, reselect } from './listNav';
   import { strings } from './strings';
@@ -245,6 +248,8 @@
   let labelling = $state<Thread | null>(null);
   /** The one that goes to another folder. */
   let moving = $state<Thread | null>(null);
+  /** The one that leaves the Inbox for a while. */
+  let snoozing = $state<Thread | null>(null);
   const more = (t: Thread) => {
     if (scope !== 'mail') return [];
     const then = (run: () => void) => () => {
@@ -252,6 +257,8 @@
       menu = null;
     };
     return [
+      { title: strings.snooze.set, run: then(() => (snoozing = t)) },
+      ...(view === 'snoozed' ? [{ title: strings.snooze.stop, run: then(() => void unsnooze(t.thrid)) }] : []),
       ...(canLabel(t.thrid) ? [{ title: strings.labels.set, run: then(() => (labelling = t)) }] : []),
       ...(canMove(t.thrid) ? [{ title: strings.folders.move, run: then(() => (moving = t)) }] : []),
       { title: strings.prefs.filters.like, run: then(() => void filterLikeThread(t.thrid)) },
@@ -348,7 +355,7 @@
                   {#if t.hasAttachments}<svg class="clip" viewBox="0 0 24 24" role="img" aria-label={strings.hasAttachment}
                       ><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10 17.3a1.7 1.7 0 0 1-2.3-2.3l8-8" /></svg
                     >{/if}
-                  <span class="d tabular">{formatRowDate(t.lastDate, now)}</span>
+                  <span class="d tabular">{view === 'snoozed' && t.snoozedUntil ? formatSendTime(t.snoozedUntil, now) : formatRowDate(t.lastDate, now)}</span>
                 </span>
                 <span class="line">
                   <span class="s">{t.subject || strings.noSubject}</span>
@@ -396,6 +403,16 @@
       if (id === openId) onclosed();
     }}
     onclose={() => (moving = null)}
+  />
+{/if}
+
+{#if snoozing}
+  <SnoozeDialog
+    thrid={snoozing.thrid}
+    onsnoozed={(id) => {
+      if (inbox && id === openId) onclosed();
+    }}
+    onclose={() => (snoozing = null)}
   />
 {/if}
 

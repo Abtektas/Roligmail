@@ -808,3 +808,21 @@ async fn mail_that_a_filter_archives_is_not_announced() {
     assert_eq!(calls.len(), 1, "{calls:?}");
     r.handle.shutdown().await;
 }
+
+#[tokio::test]
+async fn snoozed_mail_comes_back_by_itself_and_is_announced() {
+    let mut r = start(mailbox(3), None);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drain(&mut r.rx);
+    let mut store = Store::open(&r.db).unwrap();
+    let (acct, _) = store.first_account().unwrap().unwrap();
+    let now = common::now();
+    store.snooze(acct, 2, now + 2, now).unwrap();
+    r.ops_queued.notify_one();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(new_mail(&drain(&mut r.rx)), [2]);
+    assert_eq!(store.next_snoozed_at().unwrap(), None);
+    // It was unread already.
+    assert_eq!(r.fake.write_calls().len(), 2, "archived and back");
+    r.handle.shutdown().await;
+}

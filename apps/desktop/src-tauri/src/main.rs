@@ -176,6 +176,7 @@ fn main() {
             commands::star,
             commands::labels,
             commands::set_label,
+            commands::snooze,
             commands::label_colours,
             commands::set_label_colour,
             commands::folders,

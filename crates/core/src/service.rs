@@ -594,6 +594,8 @@ where
                     now,
                 )
                 .await?;
+                let folders = provider(&store)? == Provider::Microsoft;
+                store.wake_snoozed(self.acct, folders, now)?;
                 ops::drain(conn, &mut store, self.acct, &self.bus, now).await?;
                 let synced = SpecialUse::SYNCED.map(SpecialUse::attr);
                 if !store.initial_sync_done(self.acct, &synced)? {
@@ -601,7 +603,6 @@ where
                 }
                 let report = incremental::shallow(conn, &mut store, self.acct).await?;
                 incremental::labels(conn, &mut store).await?;
-                let folders = provider(&store)? == Provider::Microsoft;
                 if !filters::run(&mut store, self.acct, &report.new, folders)?.is_empty() {
                     ops::drain(conn, &mut store, self.acct, &self.bus, now).await?;
                 }
@@ -686,6 +687,26 @@ where
     pub fn act(&self, thrid: u64, scope: Scope, action: Action) -> Result<UndoToken> {
         let applied = self.lock().apply_action(self.acct, thrid, scope, action)?;
         Ok(UndoToken(self.announce(applied)))
+    }
+
+    /// Takes a conversation out of the Inbox until `until` (unix seconds). It
+    /// comes back unread, while Roligmail runs.
+    pub fn snooze(&self, thrid: u64, until: i64) -> Result<()> {
+        let applied = self.lock().snooze(self.acct, thrid, until, unix_now())?;
+        self.announce(applied);
+        // The sync looks when the next one is due.
+        self.ops_queued.notify_one();
+        Ok(())
+    }
+
+    /// Takes back [`Self::snooze`].
+    pub fn unsnooze(&self, thrid: u64) -> Result<()> {
+        let mut store = self.lock();
+        let folders = provider(&store)? == Provider::Microsoft;
+        let applied = store.unsnooze(self.acct, thrid, folders)?;
+        drop(store);
+        self.announce(applied);
+        Ok(())
     }
 
     /// Puts a star on one message or takes it off.
