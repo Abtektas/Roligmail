@@ -125,16 +125,28 @@ const RESERVED: &[&str] = &[
 /// The name of a label of the user, tidied: no spaces around the parts of
 /// `a/b`. An error if it cannot be one.
 pub fn checked_name(name: &str) -> Result<String> {
+    let bad = || CoreError::Refused("not a name for a label".into());
+    let name = tidy_name(name).ok_or_else(bad)?;
+    let first = name.split('/').next().unwrap_or_default();
+    match RESERVED.contains(&first.to_lowercase().as_str()) {
+        true => Err(bad()),
+        false => Ok(name),
+    }
+}
+
+/// The same for a folder of Microsoft 365: one in the Inbox starts with the
+/// name of the Inbox.
+pub fn checked_folder(name: &str) -> Result<String> {
+    tidy_name(name).ok_or_else(|| CoreError::Refused("not a name for a folder".into()))
+}
+
+fn tidy_name(name: &str) -> Option<String> {
     let parts: Vec<&str> = name.split('/').map(str::trim).collect();
     let bad = parts.iter().any(|p| p.is_empty())
         || name.contains(char::is_control)
         || name.trim_start().starts_with('\\')
-        || name.chars().count() > NAME_MAX
-        || RESERVED.contains(&parts[0].to_lowercase().as_str());
-    if bad {
-        return Err(CoreError::Refused("not a name for a label".into()));
-    }
-    Ok(parts.join("/"))
+        || name.chars().count() > NAME_MAX;
+    (!bad).then(|| parts.join("/"))
 }
 
 /// The name of `label` after `from` became `to`: also of a label below it.

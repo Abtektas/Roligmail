@@ -118,6 +118,22 @@ impl State {
         id
     }
 
+    /// Makes or changes a folder, unless there is one of this name.
+    fn folder(&mut self, id: &str, name: &str, parent: &str) -> ResponseTemplate {
+        let parent = parent.replace("msgfolderroot", "root");
+        let taken = |(other, (n, p)): (&String, &(String, String))| {
+            other != id && *p == parent && n.to_lowercase() == name.to_lowercase()
+        };
+        if self.folders.iter().any(taken) {
+            let e = json!({ "error": { "code": "ErrorFolderExists", "message": "taken" } });
+            return ResponseTemplate::new(409).set_body_json(e);
+        }
+        let place = (name.to_owned(), parent.clone());
+        self.folders.insert(id.to_owned(), place);
+        let told = json!({ "id": id, "displayName": name, "parentFolderId": parent });
+        ResponseTemplate::new(201).set_body_json(told)
+    }
+
     fn told(&self, id: &str) -> Value {
         let m = &self.messages[id];
         let mut json = m.json.clone();
@@ -250,6 +266,21 @@ impl Server {
                 true => ok(json!({ "id": name })),
                 false => gone(),
             },
+            ("POST", ["mailFolders", at, "childFolders"]) => {
+                let mut s = self.state();
+                let id = format!("made{}", s.folders.len());
+                s.folder(&id, body()["displayName"].as_str().unwrap(), at)
+            }
+            ("PATCH", ["mailFolders", id]) => {
+                let mut s = self.state();
+                let parent = s.folders[*id].1.clone();
+                s.folder(id, body()["displayName"].as_str().unwrap(), &parent)
+            }
+            ("POST", ["mailFolders", id, "move"]) => {
+                let mut s = self.state();
+                let name = s.folders[*id].0.clone();
+                s.folder(id, &name, body()["destinationId"].as_str().unwrap())
+            }
             ("GET", ["mailFolders", folder, "messages", "delta"]) => {
                 self.list(&base, folder, &query)
             }
@@ -776,6 +807,84 @@ async fn mail_goes_to_a_folder_and_back() {
     assert_eq!(e.inbox(), ["talk"]);
     let h = e.svc.health().unwrap();
     assert_eq!((h.pending_ops, h.failed_ops), (0, 1));
+}
+
+#[tokio::test]
+async fn folders_are_made_renamed_and_deleted() {
+    let e = env().await;
+    let mut store = Store::open(&e.svc.db_path()).unwrap();
+    store.kv_set("sign_in", "microsoft").unwrap();
+    e.mail("alpha", "plan");
+    e.mail("projects", "list");
+    e.mail("inbox", "new");
+    e.sync().await;
+    let place = |id: &str| {
+        let (name, parent) = e.server.state().folders[id].clone();
+        format!("{parent}/{name}")
+    };
+    let known = ["Projects", "Projects/Alpha"];
+    assert_eq!(e.svc.labels().unwrap(), known);
+
+    // One that is there is found, also in other letters; what is missing on
+    // the way is made.
+    assert_eq!(
+        e.svc.create_folder("projects/alpha").await.unwrap(),
+        known[1]
+    );
+    let made = e.svc.create_folder("Projects/Beta/ Two").await.unwrap();
+    assert_eq!(made, "Projects/Beta/Two");
+    let folders = ["Projects", "Projects/Alpha", "Projects/Beta", made.as_str()];
+    assert_eq!(e.svc.folders().await.unwrap(), folders);
+    assert!(e.svc.create_folder("a//b").await.is_err());
+    let inside = e.svc.create_folder("inbox/Family").await.unwrap();
+    assert_eq!(inside, "INBOX/Family");
+
+    // A new name, another place, and both.
+    for (from, to) in [("Projects", "Projects/A"), ("Projects", "Projects/Alpha")] {
+        assert!(e.svc.rename_label(from, to).await.is_err());
+    }
+    assert!(
+        e.svc
+            .rename_label("Projects/Alpha", "Projects/beta")
+            .await
+            .is_err()
+    );
+    e.svc.rename_label("Projects", "Work").await.unwrap();
+    assert_eq!(place("projects"), "root/Work");
+    assert_eq!(e.svc.labels().unwrap(), ["Work", "Work/Alpha"]);
+    e.sync().await;
+    assert_eq!(e.svc.labels().unwrap(), ["Work", "Work/Alpha"]);
+    // The name is taken where it would go: nothing changes.
+    e.svc.create_folder("Else/Taken").await.unwrap();
+    assert!(
+        e.svc
+            .rename_label("Work/Alpha", "Else/Taken")
+            .await
+            .is_err()
+    );
+    assert_eq!(place("alpha"), "projects/Alpha");
+    e.svc.rename_label("Work/Alpha", "Gamma").await.unwrap();
+    assert_eq!(place("alpha"), "root/Gamma");
+    e.svc.rename_label("Gamma", "work/Alpha").await.unwrap();
+    assert_eq!(place("alpha"), "projects/Alpha");
+    e.sync().await;
+    assert_eq!(e.svc.labels().unwrap(), ["Work", "Work/Alpha"]);
+
+    // A name that changed in Outlook arrives with the next look.
+    let _ = e.server.state().folder("projects", "Old", "root");
+    e.sync().await;
+    assert_eq!(e.svc.labels().unwrap(), ["Old", "Old/Alpha"]);
+
+    // It goes to Trash with all that is in it, beside one of the same name.
+    e.svc.delete_label("Old").await.unwrap();
+    assert!(e.svc.labels().unwrap().is_empty());
+    assert_eq!(place("projects"), "deleteditems/Old (2)");
+    e.sync().await;
+    assert!(e.svc.labels().unwrap().is_empty());
+    let mut trash = e.subjects(View::Trash);
+    trash.sort();
+    assert_eq!(trash, ["list", "plan"]);
+    assert_eq!(e.inbox(), ["new"]);
 }
 
 #[tokio::test]

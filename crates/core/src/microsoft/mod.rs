@@ -21,7 +21,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http::{Body, Graph, Reply};
 use mirror::{By, FIELDS, Item, Mirror, WELL_KNOWN, bare_id};
-use reqwest::Method;
+use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -46,6 +46,10 @@ const MAX_MIME: usize = 2_900_000;
 const ABANDONED_SECS: i64 = 24 * 3600;
 /// Most hits of a search on the server.
 const HITS: &str = "50";
+/// The name that Graph has for the place of the folders that are in no other.
+const TOP: &str = "msgfolderroot";
+/// So many deleted folders can have the same name before one is refused.
+const MOST_NAMESAKES: u32 = 50;
 const TOO_LARGE: &str = "Microsoft 365 takes a mail of more than 3 MB from this app only if attachments make it that large and it is not signed or encrypted";
 
 /// One Microsoft 365 mailbox. The sessions and the sender share it.
@@ -305,6 +309,55 @@ impl Mailbox {
         mirror.set_state("folder:archive", &id)?;
         mirror.put_folders(&[made])?;
         Ok(id)
+    }
+
+    // ---- Folders ----
+
+    /// The folder with this label.
+    fn folder(&self, name: &str) -> Result<String> {
+        let all = self.mirror().folder_labels()?;
+        let found = all.into_iter().find(|(_, label)| label == name);
+        let gone = || CoreError::Rejected("there is no such folder".into());
+        Ok(found.ok_or_else(gone)?.0)
+    }
+
+    /// Makes what is missing of the folders on the way to `name`. Returns the
+    /// last one.
+    async fn make_folders(&self, name: &str) -> Result<String> {
+        let (above, rest) = self.mirror().nearest(name)?;
+        let mut at = above.unwrap_or_else(|| TOP.to_owned());
+        for part in rest.split('/').filter(|p| !p.is_empty()) {
+            let url = self.graph.url(&["mailFolders", &at, "childFolders"], &[]);
+            let body = Body::Json(json!({ "displayName": part }));
+            let made = self.graph.send(Method::POST, url, body).await?.json()?;
+            at = text(&made, "id")?.to_owned();
+            self.mirror().put_folders(&[made])?;
+        }
+        Ok(at)
+    }
+
+    async fn name_folder(&self, id: &str, name: &str) -> Result<Reply> {
+        let url = self.graph.url(&["mailFolders", id], &[]);
+        let body = Body::Json(json!({ "displayName": name }));
+        let reply = self.graph.send(Method::PATCH, url, body).await?;
+        self.keep_folder(reply)
+    }
+
+    async fn move_folder(&self, id: &str, to: &str) -> Result<Reply> {
+        let url = self.graph.url(&["mailFolders", id, "move"], &[]);
+        let body = Body::Json(json!({ "destinationId": to }));
+        let reply = self.graph.send(Method::POST, url, body).await?;
+        self.keep_folder(reply)
+    }
+
+    /// Stores how a folder is now, if the server did what it was asked for.
+    fn keep_folder(&self, reply: Reply) -> Result<Reply> {
+        if reply.status.is_success()
+            && let Ok(folder) = serde_json::from_slice(&reply.body)
+        {
+            self.mirror().put_folders(&[folder])?;
+        }
+        Ok(reply)
     }
 
     fn known(&self, name: &str) -> Result<String> {
@@ -603,8 +656,10 @@ impl ImapOps for GraphSession {
         Ok(answered)
     }
 
-    async fn create_label(&mut self, _: &str) -> Result<()> {
-        Err(CoreError::Refused("Microsoft 365 has no labels".into()))
+    async fn create_label(&mut self, name: &str) -> Result<()> {
+        let _round = self.mailbox.round.lock().await;
+        self.mailbox.read_folders().await?;
+        self.mailbox.make_folders(name).await.map(drop)
     }
 
     async fn folder_names(&mut self) -> Result<Vec<String>> {
@@ -618,12 +673,7 @@ impl ImapOps for GraphSession {
             "" => self.mailbox.archive().await?,
             "\\Inbox" => self.mailbox.known("inbox")?,
             "\\Sent" => self.mailbox.known("sentitems")?,
-            name => {
-                let all = self.mailbox.mirror().folder_labels()?;
-                let found = all.into_iter().find(|(_, label)| label == name);
-                let gone = || CoreError::Rejected("there is no such folder".into());
-                found.ok_or_else(gone)?.0
-            }
+            name => self.mailbox.folder(name)?,
         };
         let mut answered = Vec::new();
         for (uid, item) in self.items(uids)? {
@@ -634,12 +684,62 @@ impl ImapOps for GraphSession {
         Ok(answered)
     }
 
-    async fn rename_label(&mut self, _: &str, _: &str) -> Result<()> {
-        Err(CoreError::Refused("Microsoft 365 has no labels".into()))
+    async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
+        let mailbox = &self.mailbox;
+        let _round = mailbox.round.lock().await;
+        mailbox.read_folders().await?;
+        let id = mailbox.folder(from)?;
+        let (old, parent) = mailbox.mirror().folder_place(&id)?;
+        // A name can hold a "/" of its own. It stays one name.
+        let above = from.strip_suffix(old.as_str()).unwrap_or_default();
+        if let Some(new) = to.strip_prefix(above)
+            && (old.contains('/') || !new.contains('/'))
+        {
+            return mailbox.name_folder(&id, new).await?.json().map(drop);
+        }
+        let (above, new) = match to.rsplit_once('/') {
+            Some((above, new)) => (mailbox.make_folders(above).await?, new),
+            None => (TOP.to_owned(), to),
+        };
+        let parent = parent.unwrap_or_else(|| TOP.to_owned());
+        if above != parent {
+            mailbox.move_folder(&id, &above).await?.json()?;
+        }
+        if new != old
+            && let Err(e) = mailbox.name_folder(&id, new).await?.json()
+        {
+            // All or nothing: the name is taken where it went.
+            if above != parent {
+                mailbox.move_folder(&id, &parent).await?.json()?;
+            }
+            return Err(e);
+        }
+        Ok(())
     }
 
-    async fn delete_label(&mut self, _: &str) -> Result<()> {
-        Err(CoreError::Refused("Microsoft 365 has no labels".into()))
+    async fn delete_label(&mut self, name: &str) -> Result<()> {
+        let mailbox = &self.mailbox;
+        let _round = mailbox.round.lock().await;
+        mailbox.read_folders().await?;
+        let id = mailbox.folder(name)?;
+        let trash = mailbox.known("deleteditems")?;
+        let (own, _) = mailbox.mirror().folder_place(&id)?;
+        let mut reply = mailbox.move_folder(&id, &trash).await?;
+        // One of this name was deleted before.
+        for n in 2..=MOST_NAMESAKES {
+            if reply.status != StatusCode::CONFLICT {
+                break;
+            }
+            let other = mailbox.name_folder(&id, &format!("{own} ({n})")).await?;
+            reply = match other.status {
+                StatusCode::CONFLICT => other,
+                _ => {
+                    other.json()?;
+                    mailbox.move_folder(&id, &trash).await?
+                }
+            };
+        }
+        reply.json().map(drop)
     }
 
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: Flags) -> Result<Vec<u32>> {

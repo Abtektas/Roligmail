@@ -35,7 +35,7 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 
 ### Wanted, without a plan
 
-- The colours of labels, and making, renaming and deleting folders of Microsoft 365.
+- The colours of labels.
 - Filters that sort new mail.
 - Microsoft 365: signed or encrypted mails of more than 3 MB, which cannot be split (`crates/core/src/microsoft/large.rs`), and shared mailboxes.
 - Another sender address of the same account at Microsoft 365. At Gmail it can be added in Settings.

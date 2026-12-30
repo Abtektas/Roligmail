@@ -410,6 +410,17 @@ pub async fn folders(state: State<'_, AppState>, account: AccountNo) -> CmdResul
     svc.folders().await.map_err(err)
 }
 
+/// Makes a folder at Microsoft 365. Returns its name.
+#[tauri::command]
+pub async fn create_folder(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    name: String,
+) -> CmdResult<String> {
+    let svc = svc(&state, account)?;
+    svc.create_folder(&name).await.map_err(err)
+}
+
 /// Moves a conversation to a folder. Returns the undo token.
 #[tauri::command]
 pub fn move_to_folder(
@@ -435,7 +446,7 @@ pub async fn rename_label(
     svc.rename_label(&from, &to).await.map_err(err)
 }
 
-/// Deletes a label; its mail stays.
+/// Deletes a label; its mail stays. A folder goes to Trash with its mail.
 #[tauri::command]
 pub async fn delete_label(
     state: State<'_, AppState>,

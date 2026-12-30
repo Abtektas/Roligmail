@@ -514,7 +514,7 @@ describe('labels', () => {
     expect(screen.getByRole('heading', { level: 1, name: strings.views.inbox })).toBeTruthy();
   });
 
-  test('microsoft_has_folders_that_cannot_be_set_and_no_promotions', async () => {
+  test('microsoft_has_folders_and_no_promotions', async () => {
     vi.mocked(api.accounts).mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
     render(App);
     await flush();
@@ -525,8 +525,37 @@ describe('labels', () => {
     expect(screen.queryByRole('button', { name: text.remove('Work') })).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.getByRole('button', { name: strings.onlyUnread })).toBeTruthy();
-    await fireEvent.contextMenu(screen.getByRole('button', { name: 'Work' }));
-    expect(screen.queryByRole('menuitem')).toBeNull();
+    expect(screen.getByRole('group', { name: strings.folders.title })).toBeTruthy();
+  });
+
+  test('a_folder_gets_another_name_or_goes_to_trash_with_its_mail', async () => {
+    vi.mocked(api.accounts).mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
+    vi.mocked(api.labels).mockResolvedValue(['Work', 'Work/Travel']);
+    const remove = vi.spyOn(api, 'deleteLabel').mockResolvedValue();
+    const sync = vi.spyOn(api, 'syncNow').mockResolvedValue();
+    const { folders } = strings;
+    const menu = async (entry: string) => {
+      await fireEvent.contextMenu(screen.getByRole('button', { name: 'Work' }));
+      await fireEvent.click(screen.getByRole('menuitem', { name: entry }));
+      await flush();
+    };
+    render(App);
+    await flush();
+    await fireEvent.click(screen.getByRole('button', { name: 'Work/Travel' }));
+    await menu(folders.rename);
+    expect(screen.getByRole('heading', { name: folders.renameTitle })).toBeTruthy();
+    expect(screen.getByText(folders.nameNote)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: strings.cancel }));
+    await flush();
+    await menu(folders.delete);
+    const sure = within(screen.getByRole('alertdialog'));
+    expect(sure.getByText(folders.deleteBody)).toBeTruthy();
+    await fireEvent.click(sure.getByRole('button', { name: strings.delete }));
+    await flush();
+    expect(remove).toHaveBeenCalledExactlyOnceWith(1, 'Work');
+    expect(sync).toHaveBeenCalledExactlyOnceWith(1);
+    // The folder that showed was in it.
+    expect(screen.getByRole('heading', { level: 1, name: strings.views.inbox })).toBeTruthy();
   });
 
   test('at_microsoft_a_mail_goes_to_a_folder', async () => {
@@ -561,5 +590,21 @@ describe('labels', () => {
     await choose('inbox');
     expect(move).toHaveBeenLastCalledWith('1', '\\Inbox');
     expect(screen.getByText(folders.there(strings.views.inbox))).toBeTruthy();
+
+    // A new one is made first.
+    const make = vi.spyOn(api, 'createFolder').mockRejectedValueOnce('refused: not a name for a folder').mockResolvedValue('Work/New');
+    const moved = move.mock.calls.length;
+    for (const typed of ['work//new', 'work/New']) {
+      await fireEvent.contextMenu(row(1));
+      await fireEvent.click(screen.getByRole('menuitem', { name: folders.move }));
+      await flush();
+      await choose(typed);
+      expect(make).toHaveBeenLastCalledWith(1, typed);
+      if (typed.includes('//')) {
+        expect(screen.getByText(folders.createFailed(typed, 'not a name for a folder'))).toBeTruthy();
+        expect(move).toHaveBeenCalledTimes(moved);
+      }
+    }
+    expect(move).toHaveBeenLastCalledWith('1', 'Work/New');
   });
 });

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { api, type AccountNo } from './api';
-  import { reason } from './labels';
+  import { reason, wording } from './labels';
   import { strings } from './strings';
 
-  let { account, name, ondone, onclose }: { account: AccountNo; name: string; ondone: (name: string) => void; onclose: () => void } = $props();
+  let { account, labels, name, ondone, onclose }: { account: AccountNo; /** Not folders. */ labels: boolean; name: string; ondone: (name: string) => void; onclose: () => void } = $props();
 
   const text = strings.labels;
+  const own = $derived(wording(labels));
   // The name that it had: the field starts with it.
   // svelte-ignore state_referenced_locally
   let to = $state(name);
@@ -40,12 +41,12 @@
 
 <dialog aria-labelledby="rename-title" {@attach modal} {onclose}>
   <form onsubmit={submit}>
-    <h2 id="rename-title">{text.renameTitle}</h2>
+    <h2 id="rename-title">{own.renameTitle}</h2>
     <label>
       {text.name}
       <input autocomplete="off" spellcheck="false" bind:value={to} />
     </label>
-    {#if problem}<p class="warn" role="alert">{problem}</p>{:else}<p>{text.nameNote}</p>{/if}
+    {#if problem}<p class="warn" role="alert">{problem}</p>{:else}<p>{own.nameNote}</p>{/if}
     <div class="row">
       <button type="button" onclick={(e) => e.currentTarget.closest('dialog')?.close()}>{strings.cancel}</button>
       <button class="ok" aria-disabled={busy || !to.trim()}>{text.save}</button>

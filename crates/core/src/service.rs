@@ -722,21 +722,43 @@ where
         Ok(UndoToken(self.announce(applied)))
     }
 
-    /// Gives a label and those below it another name, at Gmail and here. Needs
-    /// a connection. Returns the name as it is now.
+    /// Makes a folder at Microsoft 365, and those above it that are missing.
+    /// Needs a connection. Returns its name as one of [`MailService::folders`].
+    pub async fn create_folder(&self, name: &str) -> Result<String> {
+        if self.can_label()? {
+            return Err(CoreError::Refused("this account has no folders".into()));
+        }
+        let name = labels::checked_folder(name)?;
+        let lower = name.to_lowercase();
+        self.with_conn(async |conn| {
+            conn.create_label(&name).await?;
+            // One that was there may be written in another way.
+            let all = conn.folder_names().await?;
+            let made = all.into_iter().find(|n| n.to_lowercase() == lower);
+            made.ok_or(CoreError::NotFound)
+        })
+        .await
+    }
+
+    /// Gives a label, or a folder of Microsoft 365, and those below it another
+    /// name, on the server and here. Needs a connection. Returns the name as it
+    /// is now.
     pub async fn rename_label(&self, from: &str, to: &str) -> Result<String> {
-        let to = labels::checked_name(to)?;
-        let refused = |why: &str| Err(CoreError::Refused(why.into()));
+        let (to, what) = match self.can_label()? {
+            true => (labels::checked_name(to)?, "label"),
+            false => (labels::checked_folder(to)?, "folder"),
+        };
+        let refused = |why: String| Err(CoreError::Refused(why));
         if to == from {
             return Ok(to);
         }
         if labels::renamed(&to, from, "").is_some() {
-            return refused("a label cannot go below itself");
+            return refused(format!("a {what} cannot go below itself"));
         }
         let lower = to.to_lowercase();
         let there = |l: &String| l != from && l.to_lowercase() == lower;
         if self.changeable_labels(from)?.iter().any(there) {
-            return refused("there is a label with this name");
+            return refused(format!("there is a {what} with this name"));
         }
         self.with_conn(async |conn| conn.rename_label(from, &to).await)
             .await?;
@@ -745,19 +767,27 @@ where
     }
 
     /// Deletes a label at Gmail and here. Its mail stays, and so do the labels
-    /// below it. Needs a connection, and cannot be undone.
+    /// below it. A folder of Microsoft 365 goes to Trash with the folders and
+    /// the mail in it; here the mail follows with the next sync. Needs a
+    /// connection, and cannot be undone.
     pub async fn delete_label(&self, name: &str) -> Result<()> {
         self.changeable_labels(name)?;
         self.with_conn(async |conn| conn.delete_label(name).await)
             .await?;
-        self.lock().delete_label(self.acct, name)
+        let folder = !self.can_label()?;
+        let mut store = self.lock();
+        if folder {
+            for below in store.labels(self.acct)? {
+                if below != name && labels::renamed(&below, name, "").is_some() {
+                    store.delete_label(self.acct, &below)?;
+                }
+            }
+        }
+        store.delete_label(self.acct, name)
     }
 
     /// All labels, if `name` is one that can be changed now.
     fn changeable_labels(&self, name: &str) -> Result<Vec<String>> {
-        if !self.can_label()? {
-            return Err(CoreError::Refused("this account has no labels".into()));
-        }
         let store = self.lock();
         let all = store.labels(self.acct)?;
         if !all.iter().any(|l| l == name) {
@@ -766,7 +796,7 @@ where
         // They hold the names as they were.
         if store.has_open_ops(self.acct)? {
             return Err(CoreError::Refused(
-                "some changes are still on their way to Gmail; try again in a moment".into(),
+                "some changes are still on their way to the server; try again in a moment".into(),
             ));
         }
         Ok(all)

@@ -93,13 +93,15 @@ pub trait ImapOps {
         add: bool,
         labels: &[&str],
     ) -> impl Future<Output = Result<Vec<u32>>> + Send;
-    /// Makes a label, by its name as we store it. One that is there already
+    /// Makes a label, by its name as we store it; at Microsoft 365 a folder,
+    /// and those above it. One that is there already
     /// is no error, and neither is a name the server does not want: putting
     /// the label on a message then says so.
     fn create_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
     /// Gives a label another name, and with it the labels below it.
     fn rename_label(&mut self, from: &str, to: &str) -> impl Future<Output = Result<()>> + Send;
-    /// Deletes a label. Its mail stays, and so do the labels below it.
+    /// Deletes a label. Its mail stays, and so do the labels below it. A folder
+    /// of Microsoft 365 goes to Trash, with all that is in it.
     fn delete_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
     /// The folders of the user, by the names of their labels. Only Microsoft 365
     /// has them.

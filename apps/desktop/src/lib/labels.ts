@@ -56,6 +56,21 @@ export async function moveTo(thrid: Id, folder: string, title: string, subject: 
   }
 }
 
+/** Makes the folder first. */
+export async function moveToNew(thrid: Id, name: string, subject: string): Promise<boolean> {
+  let folder: string;
+  try {
+    folder = await api.createFolder(accountOf(thrid), name);
+  } catch (e) {
+    showToast(strings.folders.createFailed(name, reason(e)), null);
+    return false;
+  }
+  return moveTo(thrid, folder, folder, subject);
+}
+
+/** What the labels of an account are called: at Microsoft they are folders. */
+export const wording = (labels: boolean) => (labels ? strings.labels : strings.folders);
+
 /** Why the server or the app did not do it, without what kind of error it is. */
 export const reason = (e: unknown) => String(e).replace(/^(refused|rejected by server|imap error): /, '');
 
