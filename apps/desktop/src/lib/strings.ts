@@ -330,6 +330,13 @@ export const strings = {
     sound: 'Sound',
     images: 'Load remote images',
     imagesNote: 'They can tell a sender that you opened the mail. Never loaded in spam.',
+    signature: {
+      title: 'Signature',
+      of: (email: string) => `Signature of ${email}`,
+      note: 'Goes under every new mail, reply and forward. You can still change it in each mail.',
+      save: 'Save',
+      saved: 'Signature saved',
+    },
     sendAs: 'Other addresses to send from',
     sendAsOf: (email: string) => `Other addresses to send from, in ${email}`,
     addSendAs: 'Another address',

@@ -8,6 +8,8 @@ import {
   encodedSize,
   isAddress,
   losesFormatting,
+  resigned,
+  signed,
   splitQuote,
   validate,
 } from './compose';
@@ -168,4 +170,22 @@ test('close_also_saves_what_was_typed_during_the_save', async () => {
   await s.close();
   expect(s.clean).toBe(true);
   expect(s.draft).toMatchObject({ subject: 'ab', rev: 2 });
+});
+
+describe('signature', () => {
+  const quote = '<!--rsmail-quote--><div class="gmail_quote">old</div>';
+  test('goes_under_the_text_and_over_the_quote', () => {
+    expect(signed('', '<p>Ada</p>')).toBe('<p></p><p></p><p>Ada</p>');
+    expect(signed(`<p></p>${quote}`, '<p>Ada</p>')).toBe(`<p></p><p></p><p>Ada</p>${quote}`);
+    expect(signed(`<p></p>${quote}`, '')).toBe(`<p></p>${quote}`);
+  });
+
+  test('changes_with_the_account_unless_the_user_changed_it', () => {
+    const mail = signed(`<p>Hi</p>${quote}`, '<p>Ada</p>');
+    expect(resigned(mail, '<p>Ada</p>', '<p>Bo</p>')).toBe(signed(`<p>Hi</p>${quote}`, '<p>Bo</p>'));
+    expect(resigned(mail, '<p>Ada</p>', '')).toBe(`<p>Hi</p>${quote}`);
+    expect(resigned('<p>Hi</p>', '', '<p>Bo</p>')).toBe('<p>Hi</p><p></p><p>Bo</p>');
+    expect(resigned('<p>Hi</p>', '<p>Ada</p>', '<p>Bo</p>')).toBe('<p>Hi</p>');
+    expect(resigned('', '', '')).toBe('');
+  });
 });

@@ -2,9 +2,9 @@
   import { onDestroy, onMount } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import { api, onEvent, type AccountNo, type AttachmentRef, type DraftDto, type Id, type Sending } from './api';
-  import { accounts, emailOf, openAccounts } from './accounts';
+  import { accounts, emailOf, openAccounts, signatureOf } from './accounts';
   import AddressInput from './AddressInput.svelte';
-  import { DraftSession, losesFormatting, validate } from './compose';
+  import { DraftSession, losesFormatting, resigned, validate } from './compose';
   import { actionError } from './actions';
   import { panels, takesDrop } from './composeStore';
   import { confirm } from './ConfirmDialog.svelte';
@@ -392,8 +392,11 @@
       const { id, rev } = session.draft;
       let moved = id === null ? { ...session.draft, account, from } : await api.moveDraft(id, rev, account);
       done = true;
+      const html = resigned(moved.html, signatureOf($accounts, d.account), signatureOf($accounts, account));
+      // Nothing typed yet: there is nothing to save either.
+      if (id === null) moved = { ...moved, html };
       // Saved here: the new panel takes what it gets for what is stored.
-      if (moved.from !== from) moved = await api.saveDraft({ ...moved, from });
+      else if (moved.from !== from || moved.html !== html) moved = await api.saveDraft({ ...moved, from, html, text: moved.html === html ? moved.text : '' });
       // Replaced meanwhile: the mail is in Drafts.
       if (!closed) onreload?.(moved);
     } catch (e) {

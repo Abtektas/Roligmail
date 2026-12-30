@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { AttachmentRef, DraftDto } from './api';
-  import { splitQuote } from './compose';
+  import { signed, splitQuote } from './compose';
 
   /**
    * Reply ↔ reply all ↔ forward: the new prefill (`pre`), keeping the draft id,
@@ -35,6 +35,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { api, type Id, type Sending } from './api';
+  import { accounts, signatureOf } from './accounts';
   import Composer from './Composer.svelte';
   import Icon from './Icon.svelte';
   import { showSendToast } from './composeStore';
@@ -74,6 +75,7 @@
     error = null;
     try {
       const pre = await prefill(active);
+      pre.html = signed(pre.html, signatureOf($accounts, pre.account));
       current = { draft: pre, quote: splitQuote(pre.html).quote, prefill: pre.attachments, n: 0, unsaved: false };
     } catch (e) {
       error = String(e);

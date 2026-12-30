@@ -34,8 +34,8 @@ so reading, searching and moving between messages never waits on the network.
   undo.
 - Write, reply and forward with formatting, tables, attachments and inline images; undo
   a send for 5 to 30 seconds, or choose the time it goes out (the app has to be
-  running then). Send from your other addresses at Gmail. Drafts sync with the mail
-  server.
+  running then). Send from your other addresses at Gmail, with a signature for each
+  account. Drafts sync with the mail server.
 - S/MIME: signatures are checked, and on Linux encrypted mail is read and
   written with a smart card, over a PKCS#11 library such as the one of OpenSC.
 - Notifications for new mail, a menu bar icon with the unread count, and start
@@ -121,6 +121,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - Sending after a sign-in with an app password.
 - Making a large pasted picture smaller, in the built app.
 - A table in a mail: in the built app, and as Gmail and Outlook show it.
+- The signature under a mail, as Gmail and Outlook show it.
 - Dropping a file on the composer, and "Sign in again" with a real account.
 - Editing a synced draft on a phone.
 - An Apple Shortcut as a command.

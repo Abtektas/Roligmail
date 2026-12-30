@@ -24,6 +24,8 @@ export interface Account {
   labels: boolean;
   /** Other addresses the user sends from: `Name <a@x.com>` or `a@x.com`. */
   sendAs?: string[];
+  /** Goes under a new mail, as HTML from the editor; empty: nothing. */
+  signature?: string;
 }
 
 /** What happens by itself to new mail in the Inbox. Texts that are empty do not count; the others all have to fit. */
@@ -675,6 +677,7 @@ export const api = {
   removeFilter: (account: AccountNo, id: number) => invoke<void>('remove_filter', { account, id }),
   /** Rejects with a sentence. */
   addSendAs: (account: AccountNo, address: string) => invoke<void>('add_send_as', { account, address }),
+  setSignature: (account: AccountNo, html: string) => invoke<void>('set_signature', { account, html }),
   removeSendAs: (account: AccountNo, address: string) => invoke<void>('remove_send_as', { account, address }),
   storage: (account: AccountNo) => invoke<Storage>('storage', { account }),
   /** Deletes what comes back when it is needed. */

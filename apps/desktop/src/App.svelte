@@ -23,7 +23,7 @@
     type View,
   } from './lib/api';
   import { strings } from './lib/strings';
-  import { draftsOf, loadAccounts, namesOf, openAccounts, signingIn } from './lib/accounts';
+  import { draftsOf, loadAccounts, namesOf, openAccounts, signingIn, writeNew } from './lib/accounts';
   import { worst } from './lib/healthStatus';
   import Banner from './lib/Banner.svelte';
   import Sidebar from './lib/Sidebar.svelte';
@@ -47,8 +47,7 @@
   import ComposeHost from './lib/ComposeHost.svelte';
   import DraftsView from './lib/DraftsView.svelte';
   import Diagnostics from './lib/Diagnostics.svelte';
-  import { composer, openComposer, saveAll } from './lib/composeStore';
-  import { emptyDraft } from './lib/compose';
+  import { composer, saveAll } from './lib/composeStore';
   import { showToast } from './lib/toast';
 
   /** The account whose mail shows; `null` when none is open, unset before that is known. */
@@ -251,7 +250,7 @@
         hint: c.key ? `${commands.own} ${keySigns(c.key)}` : commands.own,
         run: () => void runCommand(c, msgid!),
       })),
-      { id: 'new', title: strings.newMail, run: () => openComposer(emptyDraft()) },
+      { id: 'new', title: strings.newMail, run: writeNew },
       { id: 'sync', title: strings.diag.syncNow, run: () => void Promise.all(shownNumbers.map(api.syncNow)).catch(() => show('diagnostics')) },
       ...(['primary', ...(tabs ? (['promotions'] as const) : []), 'starred'] as const).map(folder),
       go('drafts', strings.drafts, () => show('drafts')),
@@ -427,7 +426,7 @@
       onaccount={switchTo}
       onall={() => showMailOf(account!, true)}
       onadd={() => signingIn.set({ again: null })}
-      oncompose={() => openComposer(emptyDraft())}
+      oncompose={writeNew}
       ondrafts={() => show('drafts')}
       ondiagnostics={() => show('diagnostics')}
       onsettings={() => show('settings')}
