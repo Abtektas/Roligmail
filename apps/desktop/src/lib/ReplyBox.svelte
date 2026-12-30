@@ -152,7 +152,7 @@
     gap: 6px;
   }
   .modes button {
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     display: flex;
     align-items: center;
     gap: 6px;
