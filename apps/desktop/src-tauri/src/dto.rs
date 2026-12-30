@@ -41,7 +41,8 @@ pub struct Account {
     /// `false`: its mail is on this Mac, but it could not be opened. Signing
     /// in again opens it.
     pub open: bool,
-    /// The user can put labels on its mail.
+    /// At Gmail: the user can put labels on its mail, and it has promotions
+    /// apart.
     pub labels: bool,
 }
 

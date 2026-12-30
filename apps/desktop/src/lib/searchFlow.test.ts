@@ -73,6 +73,17 @@ test('is_unread_and_is_starred_are_answered_here', () => {
   for (const q of ['is:important', 'is:unread label:work']) expect(isServerOnly(q)).toBe(true);
 });
 
+test('a_word_the_server_does_not_know_is_no_failure', async () => {
+  const searchServer = vi.fn(async (account: number): Promise<Hit[]> => {
+    if (account === 2) throw 'unknown-word:label';
+    return [hit('1-5')];
+  });
+  let last!: SearchState;
+  run('label:work', { searchLocal: vi.fn(), searchServer }, [1, 2], (s) => (last = structuredClone(s)));
+  await settle();
+  expect([last.server.length, last.serverFailed, last.unknown]).toEqual([1, [], { word: 'label', accounts: [2] }]);
+});
+
 test('each_account_is_asked_with_its_own_hits_and_one_that_fails_hides_nothing', async () => {
   const slow = deferred<Hit[]>();
   const searchServer = vi.fn((account: number): Promise<Hit[]> => {

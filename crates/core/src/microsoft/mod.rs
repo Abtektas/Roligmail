@@ -463,9 +463,10 @@ impl GraphSession {
 
     /// Lets Exchange search, and returns what is in the selected folder.
     async fn search(&self, query: &str) -> Result<Vec<u32>> {
-        let Some(query) = kql(query) else {
+        let query = kql(query)?;
+        if query.is_empty() {
             return Ok(Vec::new());
-        };
+        }
         let search = format!("\"{}\"", query.replace('\\', "\\\\").replace('"', "\\\""));
         let query = [
             ("$search", search.as_str()),
@@ -493,9 +494,10 @@ impl GraphSession {
     }
 }
 
-/// A Gmail search in the words of Exchange. `None` if it asks for something
-/// that Exchange has no word for: the search of the local mail knows more.
-fn kql(query: &str) -> Option<String> {
+/// A Gmail search in the words of Exchange. [`CoreError::UnknownWord`] if it
+/// asks for something that Exchange has no word for: the search of the local
+/// mail knows more.
+fn kql(query: &str) -> Result<String> {
     let mut words = Vec::new();
     for word in query.split_whitespace() {
         let lower = word.to_ascii_lowercase();
@@ -507,10 +509,12 @@ fn kql(query: &str) -> Option<String> {
             Some(("has", "attachment")) => "hasAttachments:true".to_owned(),
             Some(("after" | "newer", d)) => format!("received>={}", date(d)),
             Some(("before" | "older", d)) => format!("received<{}", date(d)),
-            Some(_) => return None,
+            // Only the local search looks in Spam and Trash too.
+            Some(("in", "anywhere")) => continue,
+            Some((other, _)) => return Err(CoreError::UnknownWord(other.to_owned())),
         });
     }
-    (!words.is_empty()).then(|| words.join(" "))
+    Ok(words.join(" "))
 }
 
 impl ImapOps for GraphSession {
@@ -722,17 +726,18 @@ impl Idle for GraphSession {
 
 #[cfg(test)]
 mod tests {
-    use super::kql;
+    use super::{CoreError, kql};
 
     #[test]
     fn a_search_is_put_in_the_words_of_exchange() {
         let same = "from:anna invoice";
-        assert_eq!(kql(same).as_deref(), Some(same));
+        assert_eq!(kql(same).unwrap(), same);
         assert_eq!(
-            kql("has:attachment after:2026/01/31").as_deref(),
-            Some("hasAttachments:true received>=2026-01-31")
+            kql("in:anywhere has:attachment after:2026/01/31").unwrap(),
+            "hasAttachments:true received>=2026-01-31"
         );
-        assert_eq!(kql("label:work"), None);
-        assert_eq!(kql("  "), None);
+        let unknown = kql("roof Label:work").unwrap_err();
+        assert!(matches!(unknown, CoreError::UnknownWord(w) if w == "label"));
+        assert_eq!(kql("  ").unwrap(), "");
     }
 }

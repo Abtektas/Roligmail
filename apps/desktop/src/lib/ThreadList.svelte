@@ -33,6 +33,7 @@
     follow = false,
     openId = null,
     names = null,
+    tabs = true,
     onview,
     onopen,
     onclosed = () => {},
@@ -51,6 +52,8 @@
     openId?: Id | null;
     /** Names the account in each row. */
     names?: Names | null;
+    /** The Inbox has promotions apart. */
+    tabs?: boolean;
     onview: (v: View) => void;
     onopen: (t: Thread) => void;
     /** An action on its row took the open thread out of the list. */
@@ -267,7 +270,7 @@
 <div class={['list', { hidden: !active }]}>
   <div class="head" data-tauri-drag-region>
     <h1 title={labelOf(view)}>{filtered ? strings.unread : inbox ? strings.views.inbox : (labelOf(view) ?? strings.views[view as Folder])}</h1>
-    {#if inbox}
+    {#if inbox && tabs}
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={view === 'primary'} onclick={() => onview('primary')}>
           {strings.views.primary}
@@ -277,6 +280,8 @@
           {#if counts?.promotions}<small class="tabular">{counts.promotions}</small>{/if}
         </button>
       </div>
+    {/if}
+    {#if inbox}
       <button class="ic filter" aria-pressed={unreadOnly} title={strings.onlyUnread} aria-label={strings.onlyUnread} onclick={() => (unreadOnly = !unreadOnly)}>
         <Icon name="filter" />
       </button>

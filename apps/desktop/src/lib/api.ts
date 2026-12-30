@@ -20,7 +20,7 @@ export interface Account {
   email: string;
   /** `false`: its mail is here, but it could not be opened. Signing in again opens it. */
   open: boolean;
-  /** The user can put labels on its mail. */
+  /** At Gmail: the user can put labels on its mail, and it has promotions apart. */
   labels: boolean;
 }
 
