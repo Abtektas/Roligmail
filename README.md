@@ -245,7 +245,7 @@ sudo apt install ./Roligmail_*_amd64.deb
 ```
 
 **Other Linux with glibc 2.35 or later (x86-64), for example Fedora, openSUSE,
-Arch and Debian 12.** From the first release after 0.2.0 there is an AppImage.
+Arch and Debian 12.** Take the AppImage.
 Make it executable and start it:
 
 ```sh
