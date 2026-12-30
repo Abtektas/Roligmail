@@ -403,6 +403,26 @@ pub fn set_label(
     Ok(ops.into_iter().map(op).collect())
 }
 
+/// The folders of a Microsoft 365 account that mail can be moved to.
+#[tauri::command]
+pub async fn folders(state: State<'_, AppState>, account: AccountNo) -> CmdResult<Vec<String>> {
+    let svc = svc(&state, account)?;
+    svc.folders().await.map_err(err)
+}
+
+/// Moves a conversation to a folder. Returns the undo token.
+#[tauri::command]
+pub fn move_to_folder(
+    state: State<'_, AppState>,
+    thrid: MailId,
+    folder: String,
+) -> CmdResult<Vec<RowId>> {
+    let (svc, id) = of(&state, thrid)?;
+    let UndoToken(ops) = svc.move_to_folder(id, &folder).map_err(err)?;
+    let op = |id| InAccount::new(thrid.account, id);
+    Ok(ops.into_iter().map(op).collect())
+}
+
 /// Gives a label and those below it another name. Returns the name as it is now.
 #[tauri::command]
 pub async fn rename_label(

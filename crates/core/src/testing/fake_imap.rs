@@ -626,6 +626,14 @@ impl ImapOps for FakeImap {
         self.lock().write_tick("CREATE", format!("CREATE {name}"))
     }
 
+    async fn folder_names(&mut self) -> Result<Vec<String>> {
+        Err(CoreError::Refused("Gmail has labels, no folders".into()))
+    }
+
+    async fn move_to_folder(&mut self, _: &[u32], _: &str) -> Result<Vec<u32>> {
+        Err(CoreError::Refused("Gmail has labels, no folders".into()))
+    }
+
     async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
         let mut s = self.lock();
         s.write_tick("RENAME", format!("RENAME {from} {to}"))?;

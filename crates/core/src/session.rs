@@ -63,6 +63,14 @@ impl ImapOps for Session {
         either!(self, s => s.create_label(name))
     }
 
+    async fn folder_names(&mut self) -> Result<Vec<String>> {
+        either!(self, s => s.folder_names())
+    }
+
+    async fn move_to_folder(&mut self, uids: &[u32], folder: &str) -> Result<Vec<u32>> {
+        either!(self, s => s.move_to_folder(uids, folder))
+    }
+
     async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
         either!(self, s => s.rename_label(from, to))
     }

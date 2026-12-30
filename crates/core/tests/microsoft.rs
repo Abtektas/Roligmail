@@ -717,6 +717,68 @@ async fn actions_reach_the_server_and_can_be_taken_back() {
 }
 
 #[tokio::test]
+async fn mail_goes_to_a_folder_and_back() {
+    let e = env().await;
+    let mut store = Store::open(&e.svc.db_path()).unwrap();
+    store.kv_set("sign_in", "microsoft").unwrap();
+    let conv = json!({ "conversationId": "one", "subject": "talk" });
+    let (first, kept, sent) = {
+        let mut s = e.server.state();
+        let mut mine = conv.clone();
+        mine["from"] = person("", ME);
+        (
+            s.add("inbox", conv.clone(), ""),
+            s.add("archive", conv.clone(), ""),
+            s.add("sentitems", mine, ""),
+        )
+    };
+    e.sync().await;
+    // Also those without mail, but none that was deleted.
+    let folders = ["Projects", "Projects/Alpha"];
+    assert_eq!(e.svc.folders().await.unwrap(), folders);
+    let t = e.list(View::All)[0].thrid;
+    for bad in ["", "\\Trash"] {
+        assert!(e.svc.move_to_folder(t, bad).is_err());
+    }
+
+    let undo = e.svc.move_to_folder(t, "Projects/Alpha").unwrap();
+    let alpha = View::Label("Projects/Alpha".into());
+    assert!(e.inbox().is_empty());
+    assert_eq!(e.subjects(alpha.clone()), ["talk"]);
+    e.sync().await;
+    let places = || [&first, &kept, &sent].map(|id| e.folder_of(id));
+    assert_eq!(places(), ["alpha", "alpha", "sentitems"]);
+    assert_eq!(e.subjects(alpha.clone()), ["talk"]);
+
+    e.svc.undo(undo).unwrap();
+    assert_eq!(e.inbox(), ["talk"]);
+    e.sync().await;
+    assert_eq!(places(), ["inbox", "archive", "sentitems"]);
+    assert_eq!(e.inbox(), ["talk"]);
+    assert!(e.subjects(alpha.clone()).is_empty());
+
+    // Undone before Microsoft heard of it.
+    let undo = e.svc.move_to_folder(t, "Projects").unwrap();
+    e.svc.undo(undo).unwrap();
+    e.sync().await;
+    assert_eq!(places(), ["inbox", "archive", "sentitems"]);
+
+    e.svc.move_to_folder(t, "Projects/Alpha").unwrap();
+    e.sync().await;
+    e.svc.move_to_folder(t, "\\Inbox").unwrap();
+    e.sync().await;
+    assert_eq!(places(), ["inbox", "inbox", "sentitems"]);
+
+    // The folder went away meanwhile: all is as before.
+    e.svc.move_to_folder(t, "Projects/Gone").unwrap();
+    assert!(e.inbox().is_empty());
+    e.sync().await;
+    assert_eq!(e.inbox(), ["talk"]);
+    let h = e.svc.health().unwrap();
+    assert_eq!((h.pending_ops, h.failed_ops), (0, 1));
+}
+
+#[tokio::test]
 async fn a_refused_action_is_put_back() {
     let e = env().await;
     let inbox = View::Inbox(Category::Primary);

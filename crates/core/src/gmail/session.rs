@@ -505,6 +505,14 @@ impl ImapOps for GmailSession {
         }
     }
 
+    async fn folder_names(&mut self) -> Result<Vec<String>> {
+        Err(CoreError::Refused("Gmail has labels, no folders".into()))
+    }
+
+    async fn move_to_folder(&mut self, _: &[u32], _: &str) -> Result<Vec<u32>> {
+        Err(CoreError::Refused("Gmail has labels, no folders".into()))
+    }
+
     async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
         let (from, to) = (checked_name(from)?, checked_name(to)?);
         let cmd = format!("RENAME {} {}", label_arg(&from)?, label_arg(&to)?);

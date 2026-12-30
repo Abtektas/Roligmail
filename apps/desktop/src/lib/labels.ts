@@ -41,6 +41,21 @@ export function labelTree(names: string[]): LabelRow[] {
 /** Whether labels can be put on this conversation: not at Microsoft, where they are folders. */
 export const canLabel = (thrid: Id) => get(accounts).some((a) => a.number === accountOf(thrid) && a.labels);
 
+/** Whether this conversation can be moved to a folder: at Microsoft. */
+export const canMove = (thrid: Id) => get(accounts).some((a) => a.number === accountOf(thrid) && !a.labels);
+
+/** Moves it and says so, with Undo. True if it was moved. */
+export async function moveTo(thrid: Id, folder: string, title: string, subject: string): Promise<boolean> {
+  try {
+    const token = await api.moveToFolder(thrid, folder);
+    showToast(token.length ? strings.folders.moved(title) : strings.folders.there(title), token.length ? token : null);
+    return token.length > 0;
+  } catch {
+    actionError.set({ text: failureText('move', subject) });
+    return false;
+  }
+}
+
 /** Why the server or the app did not do it, without what kind of error it is. */
 export const reason = (e: unknown) => String(e).replace(/^(refused|rejected by server|imap error): /, '');
 

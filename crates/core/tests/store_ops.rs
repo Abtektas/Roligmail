@@ -55,6 +55,7 @@ fn kinds_round_trip() {
         OpKind::SetStarred(false),
         OpKind::SetLabel(true),
         OpKind::SetLabel(false),
+        OpKind::Move,
     ];
     for k in kinds {
         f.store.enqueue_op_for_test(f.acct, k, 1, &[]).unwrap();

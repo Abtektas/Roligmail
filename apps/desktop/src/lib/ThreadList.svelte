@@ -12,8 +12,9 @@
   import { groupByDay } from './dayGroups';
   import { formatRowDate, senderName } from './format';
   import Icon from './Icon.svelte';
+  import FolderPicker from './FolderPicker.svelte';
   import LabelPicker from './LabelPicker.svelte';
-  import { canLabel } from './labels';
+  import { canLabel, canMove } from './labels';
   import RowMenu from './RowMenu.svelte';
   import { soon } from './soon';
   import { isInboxView, isNavKey, nextAfterRemoval, nextIndex, removesRow, reselect } from './listNav';
@@ -240,6 +241,17 @@
 
   /** The conversation that gets a label. */
   let labelling = $state<Thread | null>(null);
+  /** The one that goes to another folder. */
+  let moving = $state<Thread | null>(null);
+  const more = (t: Thread) => {
+    if (scope !== 'mail') return [];
+    const then = (run: () => void) => () => {
+      run();
+      menu = null;
+    };
+    if (canLabel(t.thrid)) return [{ title: strings.labels.set, run: then(() => (labelling = t)) }];
+    return canMove(t.thrid) ? [{ title: strings.folders.move, run: then(() => (moving = t)) }] : [];
+  };
 
   async function act(t: Thread, action: ActionName) {
     menu = null;
@@ -355,18 +367,20 @@
     y={m.y}
     actions={menuActions(scope, m.thread.unread, m.thread.starred)}
     onpick={(a) => act(m.thread, a)}
-    more={scope === 'mail' && canLabel(m.thread.thrid)
-      ? [
-          {
-            title: strings.labels.set,
-            run: () => {
-              labelling = m.thread;
-              menu = null;
-            },
-          },
-        ]
-      : []}
+    more={more(m.thread)}
     onclose={() => (menu = null)}
+  />
+{/if}
+
+{#if moving}
+  {const t = $derived(moving)}
+  <FolderPicker
+    thrid={t.thrid}
+    subject={t.subject || strings.noSubject}
+    onmoved={(id) => {
+      if (id === openId) onclosed();
+    }}
+    onclose={() => (moving = null)}
   />
 {/if}
 

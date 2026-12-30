@@ -528,4 +528,38 @@ describe('labels', () => {
     await fireEvent.contextMenu(screen.getByRole('button', { name: 'Work' }));
     expect(screen.queryByRole('menuitem')).toBeNull();
   });
+
+  test('at_microsoft_a_mail_goes_to_a_folder', async () => {
+    vi.mocked(api.accounts).mockResolvedValue([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
+    vi.spyOn(api, 'folders').mockResolvedValue(['Empty', 'Work']);
+    const move = vi.spyOn(api, 'moveToFolder').mockResolvedValue(['9']);
+    const undo = vi.spyOn(api, 'undo').mockResolvedValue();
+    const { folders } = strings;
+    const choose = async (typed: string) => {
+      const field = screen.getByRole('combobox', { name: folders.choose });
+      await fireEvent.input(field, { target: { value: typed } });
+      await fireEvent.keyDown(field, { key: 'Enter' });
+      await flush();
+    };
+    render(App);
+    await flush();
+    await fireEvent.click(row(1));
+    await flush();
+    await fireEvent.click(screen.getByRole('button', { name: folders.move }));
+    await flush();
+    await choose('empty');
+    expect(move).toHaveBeenLastCalledWith('1', 'Empty');
+    // As after "Archive", the mail closes.
+    expect(screen.getByText(strings.nothingOpen)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: strings.undo }));
+    expect(undo).toHaveBeenLastCalledWith(['9']);
+
+    await fireEvent.contextMenu(row(1));
+    await fireEvent.click(screen.getByRole('menuitem', { name: folders.move }));
+    await flush();
+    move.mockResolvedValue([]);
+    await choose('inbox');
+    expect(move).toHaveBeenLastCalledWith('1', '\\Inbox');
+    expect(screen.getByText(folders.there(strings.views.inbox))).toBeTruthy();
+  });
 });

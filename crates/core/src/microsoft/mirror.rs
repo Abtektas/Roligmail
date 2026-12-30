@@ -432,6 +432,20 @@ impl Mirror {
         Ok(out)
     }
 
+    /// The folders of the user with their labels, sorted, without those in
+    /// Deleted Items.
+    pub fn folder_labels(&self) -> Result<Vec<(String, String)>> {
+        let folders = Folders::read(&self.db)?;
+        let mut out: Vec<(String, String)> = folders
+            .all
+            .keys()
+            .filter(|id| folders.known(id).is_none() && !folders.left_out(id))
+            .filter_map(|id| Some((id.clone(), folders.labels(id, &Map::new()).pop()?)))
+            .collect();
+        out.sort_by_cached_key(|(id, name)| (name.to_lowercase(), id.clone()));
+        Ok(out)
+    }
+
     pub fn well_known(&self, name: &str) -> Result<Option<String>> {
         self.state(&format!("folder:{name}"))
     }

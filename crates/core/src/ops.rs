@@ -8,9 +8,9 @@
 
 use crate::events::{CoreEvent, EventBus};
 use crate::gmail::{ImapOps, SpecialUse};
-use crate::store::{Flags, Op, OpKind, Prior, Store};
+use crate::store::{Flags, Op, OpKind, Prior, Store, place_of};
 use crate::{AccountId, AuthError, CoreError, FolderId, Result};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 const INBOX: &str = "\\Inbox";
 const BACKOFF_MAX_SECS: i64 = 300;
@@ -303,6 +303,7 @@ fn kind_name(kind: OpKind) -> &'static str {
         OpKind::SetStarred(false) => "unstar",
         OpKind::SetLabel(true) => "label",
         OpKind::SetLabel(false) => "unlabel",
+        OpKind::Move => "move",
     }
 }
 
@@ -379,6 +380,16 @@ async fn run_op(
             | OpKind::SetStarred(_)
             | OpKind::SetLabel(_) => run_store(imap, op, &group, &mut out).await?,
             OpKind::DeleteForever => run_delete(imap, &group).await?,
+            OpKind::Move => {
+                for (folder, msgs) in by_target(op, &group.msgs) {
+                    let one = Op {
+                        label: Some(folder),
+                        ..op.clone()
+                    };
+                    let group = Group { msgs, ..group };
+                    run_store(imap, &one, &group, &mut out).await?;
+                }
+            }
             _ => run_move(imap, &mut *store, acct, op, &group, &mut out).await?,
         }
     }
@@ -407,8 +418,23 @@ async fn store_step(imap: &mut impl ImapOps, op: &Op, uids: &[u32]) -> Result<Ve
         OpKind::SetSeen(seen) => imap.store_flags(uids, seen, Flags::SEEN).await,
         OpKind::SetStarred(on) => imap.store_flags(uids, on, Flags::FLAGGED).await,
         OpKind::SetLabel(on) => imap.store_labels(uids, on, &[label_of(op)?]).await,
+        OpKind::Move => imap.move_to_folder(uids, label_of(op)?).await,
         _ => Ok(Vec::new()),
     }
+}
+
+/// The messages of a [`OpKind::Move`] by the folder they go to.
+fn by_target<'a>(op: &Op, msgs: &[&'a Prior]) -> BTreeMap<String, Vec<&'a Prior>> {
+    let mut out: BTreeMap<String, Vec<&Prior>> = BTreeMap::new();
+    for p in msgs {
+        let target = op.targets.iter().find(|t| t.gm_msgid == p.gm_msgid);
+        let folder = match target {
+            Some(t) if op.exact => place_of(&t.labels),
+            _ => op.label.as_deref().unwrap_or_default(),
+        };
+        out.entry(folder.to_owned()).or_default().push(p);
+    }
+    out
 }
 
 fn label_of(op: &Op) -> Result<&str> {
