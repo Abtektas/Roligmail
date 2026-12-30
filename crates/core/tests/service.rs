@@ -344,6 +344,28 @@ mod reader {
     }
 
     #[tokio::test]
+    async fn a_mailing_list_can_be_left_but_not_from_spam() {
+        use roligmail_core::unsubscribe::Unsubscribe;
+        let dir = tempfile::tempdir().unwrap();
+        let fake = reader_box();
+        let svc = service(&dir, &fake);
+        svc.sync_once().await.unwrap();
+        assert_eq!(svc.unsubscribe_way(20).unwrap(), None, "not downloaded");
+        for id in [20, 22] {
+            svc.get_message_body(id).await.unwrap();
+        }
+        let url = "https://example.com/unsub".to_owned();
+        let way = svc.unsubscribe_way(20).unwrap();
+        assert_eq!(way, Some(Unsubscribe::Web { url }));
+        // It offers a page, not one click.
+        assert!(matches!(
+            svc.unsubscribe(20).await,
+            Err(CoreError::Refused(_))
+        ));
+        assert_eq!(svc.unsubscribe_way(22).unwrap(), None);
+    }
+
+    #[tokio::test]
     async fn remote_image_needs_an_allowing_render() {
         use roligmail_core::blobs::BlobStore;
         let dir = tempfile::tempdir().unwrap();

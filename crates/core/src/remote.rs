@@ -1,4 +1,5 @@
-//! Fetches remote images for mails the user allowed (main design §7):
+//! Requests to addresses that a mail names. Mostly remote images, for mails
+//! the user allowed (main design §7):
 //! no cookies, no referrer, images only, public addresses only, bounded
 //! size. Every redirect hop is checked again.
 
@@ -94,19 +95,9 @@ impl RemoteFetcher {
             if !matches!(url.scheme(), "http" | "https") {
                 return Err(refused("only http and https"));
             }
-            let host = url.host_str().ok_or_else(|| refused("no host"))?.to_owned();
-            let port = url.port_or_known_default().unwrap_or(80);
-            let addr = self.resolve(&host, port).await?;
-            // Pinning the checked address stops DNS from answering
-            // differently for the real connection.
-            let client = reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .referer(false)
-                .timeout(Duration::from_secs(10))
-                .resolve(host.trim_matches(['[', ']']), addr)
-                .build()
-                .map_err(|e| CoreError::Io(std::io::Error::other(e)))?;
-            let mut resp = client
+            let mut resp = self
+                .client(&url)
+                .await?
                 .get(url.clone())
                 .send()
                 .await
@@ -166,6 +157,45 @@ impl RemoteFetcher {
             };
         }
         Err(refused("too many redirects"))
+    }
+
+    /// Tells the sender of a mailing list to stop, as RFC 8058 says. A
+    /// redirect counts as a no: such a list may not send one.
+    pub async fn unsubscribe(&self, url: &str) -> Result<()> {
+        let url = reqwest::Url::parse(url).map_err(|_| refused("not a URL"))?;
+        if url.scheme() != "https" && !self.allow_private {
+            return Err(refused("only https"));
+        }
+        let form = "application/x-www-form-urlencoded";
+        let resp = self
+            .client(&url)
+            .await?
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, form)
+            .body(crate::unsubscribe::ONE_CLICK)
+            .send()
+            .await
+            .map_err(|e| CoreError::Io(std::io::Error::other(e.without_url())))?;
+        match resp.status().is_success() {
+            true => Ok(()),
+            false => Err(refused(format!("status {}", resp.status()))),
+        }
+    }
+
+    /// For one request to `url`, at an address that was checked.
+    async fn client(&self, url: &reqwest::Url) -> Result<reqwest::Client> {
+        let host = url.host_str().ok_or_else(|| refused("no host"))?;
+        let port = url.port_or_known_default().unwrap_or(80);
+        let addr = self.resolve(host, port).await?;
+        // Pinning the checked address stops DNS from answering
+        // differently for the real connection.
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .referer(false)
+            .timeout(Duration::from_secs(10))
+            .resolve(host.trim_matches(['[', ']']), addr)
+            .build()
+            .map_err(|e| CoreError::Io(std::io::Error::other(e)))
     }
 
     async fn resolve(&self, host: &str, port: u16) -> Result<SocketAddr> {

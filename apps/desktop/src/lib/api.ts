@@ -365,7 +365,12 @@ export interface BodyInfo {
   summaryRoom: number | null;
   /** `null` for a mail without S/MIME. */
   security: Security | null;
+  /** How to leave the mailing list it came from. */
+  unsubscribe?: Unsubscribe | null;
 }
+
+/** With one request, on a page, or by a mail. */
+export type Unsubscribe = { way: 'oneClick' | 'web'; url: string } | { way: 'mail'; to: string; subject: string; body: string };
 
 /** What S/MIME says about a mail. */
 export interface Security {
@@ -597,6 +602,7 @@ export const api = {
   setLabel: (thrid: Id, label: string, on: boolean) => invoke<Id[]>('set_label', { thrid, label, on }),
   undo: (token: Id[]) => invoke<void>('undo', { token }),
   markRead: (thrid: Id) => invoke<void>('mark_read', { thrid }),
+  unsubscribe: (msgid: Id) => invoke<void>('unsubscribe', { msgid }),
   loadBody: (msgid: Id) => invoke<BodyInfo>('load_body', { msgid }),
   /** In the account of the mail `msgid`. */
   allowSender: (msgid: Id, sender: string) => invoke<void>('allow_sender', { msgid, sender }),

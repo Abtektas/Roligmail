@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { vi } from 'vitest';
 
-const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, listDrafts, cancelSend, newReply, summaries, ...translation } = vi.hoisted(() => ({
+const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, listDrafts, cancelSend, newReply, unsubscribe, summaries, ...translation } = vi.hoisted(() => ({
+  unsubscribe: vi.fn(),
   summaries: {
     summary: vi.fn(async (_id: string, _text: string | null): Promise<unknown> => ({ kind: 'none' })),
     summarize: vi.fn(),
@@ -26,7 +27,7 @@ const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, list
 }));
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
-  api: { getThread, loadBody, markRead, act, star, allowSender: vi.fn(), openLink, draftOfMessage, listDrafts, cancelSend, newReply, ...summaries, ...translation },
+  api: { getThread, loadBody, markRead, act, star, allowSender: vi.fn(), openLink, draftOfMessage, listDrafts, cancelSend, newReply, unsubscribe, ...summaries, ...translation },
 }));
 
 import { get } from 'svelte/store';
@@ -36,6 +37,7 @@ import { composer } from './composeStore';
 import ThreadView from './ThreadView.svelte';
 import { appearance } from './appearance';
 import { strings } from './strings';
+import { toastState } from './toast';
 
 const flush = async () => {
   for (let i = 0; i < 5; i++) {
@@ -199,6 +201,48 @@ test('failed_action_keeps_view_open', async () => {
   await fireEvent.click(await screen.findByRole('button', { name: strings.actionTips.trash }));
   await flush();
   expect(onclose).not.toHaveBeenCalled();
+});
+
+test('a_mailing_list_is_left_with_a_click_a_page_or_a_mail', async () => {
+  const text = strings.unsubscribe;
+  const show = async (how: object | null) => {
+    cleanup();
+    loadBody.mockReset().mockResolvedValue({ remoteCount: 0, spam: false, attachments: [], unsubscribe: how });
+    getThread.mockResolvedValue(thread('6', false));
+    render(ConfirmDialog);
+    render(ThreadView, { thrid: '6', onclose: vi.fn() });
+    await flush();
+    const button = screen.queryByRole('button', { name: text.title });
+    if (button) await fireEvent.click(button);
+    await flush();
+    return button;
+  };
+  expect(await show(null)).toBeNull();
+
+  unsubscribe.mockReset().mockRejectedValueOnce('status 500').mockResolvedValue(undefined);
+  await show({ way: 'oneClick', url: 'https://lists.x.no/u?id=1' });
+  expect(screen.getByText(text.askBody('lists.x.no'))).toBeTruthy();
+  expect(unsubscribe).not.toHaveBeenCalled();
+  const yes = async () => {
+    await fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: text.title }));
+    await flush();
+  };
+  await yes();
+  expect(get(toastState)?.text).toBe(text.failed);
+  await fireEvent.click(screen.getByRole('button', { name: text.title }));
+  await flush();
+  await yes();
+  expect(get(toastState)?.text).toBe(text.done);
+  expect(screen.queryByRole('button', { name: text.title })).toBeNull();
+
+  openLink.mockReset();
+  await show({ way: 'web', url: 'https://lists.x.no/u' });
+  expect(openLink).not.toHaveBeenCalled();
+  expect(screen.getByRole('alertdialog').textContent).toContain('lists.x.no');
+
+  await show({ way: 'mail', to: 'u@x.no', subject: 'stop', body: 'a <b>\nc' });
+  expect(get(composer)?.draft).toMatchObject({ to: ['u@x.no'], subject: 'stop', html: '<p>a &lt;b&gt;</p><p>c</p>', id: null });
+  composer.set(null);
 });
 
 test('every_link_asks_before_opening', async () => {

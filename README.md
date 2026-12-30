@@ -28,6 +28,8 @@ so reading, searching and moving between messages never waits on the network.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
 - Warning when a link's text and target differ.
+- Leaving a mailing list with a button over its mail, if the mail says how: with one
+  request, on a page of the sender, or by a mail.
 - Open and save attachments, with a warning for executable files.
 - Search on this Mac with highlighting, and the search of the mail server.
 - Archive, delete, spam, restore, delete forever, read/unread and stars, with
@@ -121,6 +123,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - Sending after a sign-in with an app password.
 - Making a large pasted picture smaller, in the built app.
 - A table in a mail: in the built app, and as Gmail and Outlook show it.
+- Leaving a real mailing list.
 - The signature under a mail, as Gmail and Outlook show it.
 - Dropping a file on the composer, and "Sign in again" with a real account.
 - Editing a synced draft on a phone.

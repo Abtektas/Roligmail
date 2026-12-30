@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { typingIn } from './keys';
   import { appearance } from './appearance';
-  import { accountOf, api, type ActionName, type BodyInfo, type Id, type Message, type Scope, type ThreadDetail } from './api';
+  import { accountOf, api, type ActionName, type BodyInfo, type Id, type Message, type Scope, type ThreadDetail, type Unsubscribe } from './api';
   import { performReporting, reportActionError, toolbarActions } from './actions';
   import { ACTION_ICONS } from './actionIcons';
   import { formatFullDate, formatListDate, senderName, senderNames } from './format';
@@ -19,7 +19,9 @@
   import ReplyBox from './ReplyBox.svelte';
   import SecurityBar from './SecurityBar.svelte';
   import MessageFrame from './MessageFrame.svelte';
-  import { openSaved, unschedule } from './composeStore';
+  import { emptyDraft } from './compose';
+  import { openComposer, openSaved, unschedule } from './composeStore';
+  import { confirm } from './ConfirmDialog.svelte';
   import { strings } from './strings';
   import { showToast } from './toast';
   import { today } from './today';
@@ -259,6 +261,35 @@
     confirmLink = null;
   }
 
+  /** Mails whose list was left just now. */
+  let leftLists = $state<Record<string, boolean>>({});
+
+  async function unsubscribe(m: Message, how: Unsubscribe) {
+    const text = strings.unsubscribe;
+    if (how.way === 'web') return onlink(how.url);
+    if (how.way === 'mail') {
+      const html = how.body
+        .split('\n')
+        .map((line) => {
+          const p = document.createElement('p');
+          p.textContent = line;
+          return p.outerHTML;
+        })
+        .join('');
+      openComposer({ ...emptyDraft(), account: accountOf(m.msgid), to: [how.to], subject: how.subject, html });
+      return showToast(text.mail, null);
+    }
+    const host = new URL(how.url).hostname;
+    if (!(await confirm({ title: text.ask(senderName(m.from)), body: text.askBody(host), ok: text.title }))) return;
+    try {
+      await api.unsubscribe(m.msgid);
+      leftLists[m.msgid] = true;
+      showToast(text.done, null);
+    } catch {
+      showToast(text.failed, null);
+    }
+  }
+
   async function allow(m: Message) {
     if (!m.from.address) return;
     await api.allowSender(m.msgid, m.from.address);
@@ -361,6 +392,10 @@
                     <div class="links">
                       {#if offers[m.msgid]}
                         <button class="chip strong" onclick={() => offers[m.msgid]?.()}><Icon name="summary" />{strings.summary.make}</button>
+                      {/if}
+                      {const how = $derived(body.info.unsubscribe)}
+                      {#if how && !leftLists[m.msgid]}
+                        <button class="chip" onclick={() => unsubscribe(m, how)}><Icon name="unsubscribe" />{strings.unsubscribe.title}</button>
                       {/if}
                       <button class="chip" onclick={() => (plain[m.msgid] = !plain[m.msgid])}>
                         <Icon name={plain[m.msgid] ? 'image' : 'text'} />{plain[m.msgid] ? strings.formatted : strings.plainText}
