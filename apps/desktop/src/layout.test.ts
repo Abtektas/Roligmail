@@ -678,6 +678,27 @@ test('several_mails_are_picked_and_archived_with_one_undo', async () => {
   expect(undo).toHaveBeenCalledExactlyOnceWith(['1-92', '1-94']);
 });
 
+test('a_picked_mail_that_leaves_and_comes_back_is_not_picked', async () => {
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const show = async (...of: number[]) => {
+    vi.mocked(api.listThreads).mockResolvedValue(of.map(mail));
+    const [, changed] = vi.mocked(onEvent).mock.calls.filter((c) => c[0] === 'threads-changed').at(-1)!;
+    changed({ account: 1 });
+    await vi.waitFor(() => expect(!!screen.queryByText('Sender 2')).toBe(of.includes(2)));
+    await flush();
+  };
+  vi.mocked(api.listThreads).mockResolvedValue([1, 2, 3].map(mail));
+  render(App);
+  await flush();
+  for (const i of [2, 3]) await fireEvent.click(row(i), { ctrlKey: true, metaKey: !linux });
+  await flush();
+  expect(heading()).toBe(strings.many.picked(2));
+  await show(1, 3);
+  expect(heading()).toBe(strings.many.picked(1));
+  await show(2, 1, 3);
+  expect(heading()).toBe(strings.many.picked(1));
+});
+
 test('keys_pick_mails_and_escape_lets_them_go', async () => {
   const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
   render(App);

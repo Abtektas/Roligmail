@@ -230,12 +230,14 @@
     const items = $virtualizer.getVirtualItems();
     const lastVisible = mailAt(items.at(-1)?.index ?? 0);
     const lastPicked = rows.map((t) => picked.has(t.thrid)).lastIndexOf(true);
-    const n = Math.max(PAGE, lastPicked + 1, Math.min(rows.length, lastVisible + 50));
+    const n = Math.max(PAGE, lastPicked < 0 ? 0 : lastPicked + PAGE, Math.min(rows.length, lastVisible + 50));
     const keep = rows[selected]?.thrid;
     const gen = ++generation;
     fetchRows(undefined, n).then((fresh) => {
       if (gen !== generation) return;
       rows = fresh;
+      // One that left must not be chosen still when it comes back.
+      if (picked.size) picked = new Set(fresh.map((t) => t.thrid).filter((id) => picked.has(id)));
       done = fresh.length < n;
       selected = reselect(fresh, keep, selected);
     });
