@@ -4,6 +4,7 @@
   import { api, onEvent, type AccountNo, type AttachmentRef, type DraftDto, type Id, type Sending } from './api';
   import { accounts, emailOf, openAccounts, signatureOf } from './accounts';
   import AddressInput from './AddressInput.svelte';
+  import { doubt } from './beforeSending';
   import { DraftSession, losesFormatting, resigned, validate } from './compose';
   import { actionError } from './actions';
   import { panels, takesDrop } from './composeStore';
@@ -133,8 +134,11 @@
   function typedText(): string {
     if (!editor) return '';
     if (selected()) return getHTMLFromFragment(editor.state.selection.content().content, editor.schema);
-    return resigned(editor.getHTML(), signatureOf($accounts, d.account), '');
+    return allTyped();
   }
+
+  /** The text without the quote and the signature. */
+  const allTyped = () => (editor ? resigned(editor.getHTML(), signatureOf($accounts, d.account), '') : '');
 
   function insertText(html: string) {
     textsOpen = false;
@@ -378,6 +382,11 @@
           busy = false;
           return;
         }
+      }
+      const question = doubt(session.draft, allTyped());
+      if (question && !(await confirm({ ...question, ok: strings.send }))) {
+        busy = false;
+        return;
       }
       if (session.draft.id === null) await session.save();
       const id = session.draft.id as Id;

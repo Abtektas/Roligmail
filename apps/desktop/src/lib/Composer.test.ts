@@ -60,6 +60,26 @@ test('send_blocked_without_recipient', async () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+test('a_missing_file_is_asked_about_before_sending', async () => {
+  const send = vi.spyOn(api, 'send').mockResolvedValue(['1', 10]);
+  render(ConfirmDialog);
+  render(Composer, { draft: saved({ html: '<p>The plan is attached.</p>' }), onClose: vi.fn() });
+  await flush();
+  const press = async () => {
+    await fireEvent.click(screen.getByRole('button', { name: strings.send }));
+    await flush();
+  };
+  await press();
+  expect(screen.getByText(strings.beforeSending.noFileTitle)).toBeTruthy();
+  await fireEvent.click(screen.getByText(strings.cancel));
+  await flush();
+  expect(send).not.toHaveBeenCalled();
+  await press();
+  await fireEvent.click(screen.getAllByRole('button', { name: strings.send }).at(0)!);
+  await flush();
+  expect(send).toHaveBeenCalledOnce();
+});
+
 test('a_table_has_its_buttons_while_the_cursor_is_in_it', async () => {
   render(Composer, { draft: emptyDraft(), onClose: vi.fn() });
   await flush();
@@ -99,7 +119,7 @@ test('send_saves_then_queues', async () => {
   const send = vi.spyOn(api, 'send').mockResolvedValue(['42', 10]);
   const onSent = vi.fn();
   const onClose = vi.fn();
-  render(Composer, { draft: { ...emptyDraft(), to: ['a@x.com'] }, onClose, onSent });
+  render(Composer, { draft: { ...emptyDraft(), subject: 'Hi', to: ['a@x.com'] }, onClose, onSent });
   await flush();
   await fireEvent.click(screen.getByRole('button', { name: strings.send }));
   await flush();
@@ -232,6 +252,7 @@ const saved = (over: Partial<DraftDto> = {}): DraftDto => ({
   id: '9',
   rev: 3,
   to: ['a@x.com'],
+  subject: 'Hello',
   html: '<p>one</p>',
   ...over,
 });
@@ -686,7 +707,7 @@ describe('with two accounts', () => {
     vi.spyOn(api, 'moveDraft').mockRejectedValue('disk full');
     const send = vi.spyOn(api, 'send').mockResolvedValue(['1-1', 10]);
     const onreload = vi.fn();
-    const draft = { ...emptyDraft(), id: '1-7', to: ['c@x.no'] };
+    const draft = { ...emptyDraft(), id: '1-7', subject: 'Hi', to: ['c@x.no'] };
     vi.spyOn(api, 'getDraft').mockResolvedValue(draft);
     render(Composer, { draft, onClose: vi.fn(), onreload });
     await flush();

@@ -42,6 +42,8 @@ so reading, searching and moving between messages never waits on the network.
   running then). Send from your other addresses at Gmail, with a signature for each
   account. Drafts sync with the mail server.
 - Saved texts: what you write often goes into a mail with one click.
+- A question before a mail goes out that speaks of an attachment and has none (in
+  English, Norwegian and Turkish), or that has no subject.
 - S/MIME: signatures are checked, and on Linux encrypted mail is read and
   written with a smart card, over a PKCS#11 library such as the one of OpenSC.
 - Notifications for new mail, a menu bar icon with the unread count, and start

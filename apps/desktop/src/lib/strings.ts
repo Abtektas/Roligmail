@@ -694,6 +694,12 @@ export const strings = {
   draftReloaded: 'This draft was changed elsewhere. Check it, then send it.',
   draftNotDiscarded: 'This draft was changed elsewhere, so it was not discarded.',
   draftRemoved: 'This draft was sent or deleted elsewhere. The text is kept here until you close it.',
+  beforeSending: {
+    noFileTitle: 'Send without a file?',
+    noFileBody: 'The text speaks of an attachment, but nothing is attached.',
+    noSubjectTitle: 'Send without a subject?',
+    noSubjectBody: 'This message has no subject.',
+  },
   sendRemovedTitle: 'Send this again?',
   sendRemovedBody: 'This draft was sent or deleted elsewhere. If it was sent, it will go out twice.',
   from: 'From',

@@ -118,7 +118,7 @@ test('a_mail_to_be_signed_is_sent_with_the_pin', async () => {
   vi.spyOn(api, 'onFileDrop').mockResolvedValue(() => {});
   const send = vi.spyOn(api, 'send').mockRejectedValueOnce('smime:pin').mockResolvedValue(['1', 10]);
   render(PinDialog);
-  render(Composer, { draft: { ...emptyDraft(), to: ['a@x.com'], sign: true }, onClose: vi.fn() });
+  render(Composer, { draft: { ...emptyDraft(), to: ['a@x.com'], subject: 'Hi', sign: true }, onClose: vi.fn() });
   await flush();
   await fireEvent.click(button(text.encrypt));
   expect(screen.getByText(text.encryptNote)).toBeTruthy();
