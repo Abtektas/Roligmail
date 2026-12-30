@@ -365,7 +365,8 @@ fn log_first_list() {
 pub fn get_thread(state: State<'_, AppState>, thrid: MailId) -> CmdResult<dto::ThreadDetailDto> {
     let (svc, id) = of(&state, thrid)?;
     let thread = svc.get_thread(id).map_err(err)?;
-    Ok(dto::ThreadDetailDto::new(thrid.account, thread))
+    let until = svc.snoozed_until(id).map_err(err)?;
+    Ok(dto::ThreadDetailDto::new(thrid.account, thread, until))
 }
 
 /// Queues an action on the thread's messages in `scope`; the UI updates at

@@ -84,6 +84,7 @@ Planned features and jobs to pick up are in the roadmap, under
 | Archive, delete, spam, undo | By hand on a real account, when they were built |
 | Stars | By hand on a real account on 2026-12-25: set and removed in the list and in an open mail, and undone; Gmail had each change |
 | Labels, filters, tables | By hand on a real Gmail account with a build of 2026-12-30: creating, adding, removing, undoing, renaming, colouring and deleting a label, filters and sorting the Inbox with one, a table in a mail and a large picture pasted into one |
+| Signature, saved texts, the questions before sending, a filter on the text of a mail, archiving several mails with undo, snoozing a mail | By hand on a real Gmail account with a build of 2026-12-30 |
 | Sending, with undo | By hand on a real account: undo when it was built (2026-12-14); a mail to the own address with an undo time of 30 seconds, from the installed app, on 2026-12-24 |
 | Forwarding | One mail with 4 inline images and a file, to the own address, on 2026-12-25: all arrived unchanged, with the colours and layout of the original. See the known problems |
 | Uploading, replacing and removing a draft | Once on a real account. The later fixes have automated tests only |
@@ -125,16 +126,17 @@ Planned features and jobs to pick up are in the roadmap, under
 - Labels with letters such as ş or å in the name, with a real account. The tests ran
   against a made-up server.
 - Sending at a chosen time, with a real account.
-- Snoozing with a real account.
+- With a real account: a snoozed mail that comes back, a time to snooze until that is
+  picked by hand, and "Stop snoozing".
 - Invitations: files that Outlook, Google Calendar or others really send, and whether
   their calendars take the answer. An answer stays marked after a restart at Gmail
   only, not at Microsoft 365.
-- Actions on many conversations at once, with a real account.
+- Actions on many conversations at once other than archiving, with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
 - Moving mail to a folder of Microsoft 365, and making, renaming and deleting
   folders there, with a real account.
-- Filters at Microsoft 365, and filters on the text of a mail, with a real account.
+- Filters at Microsoft 365, with a real account.
 - Mails and drafts of more than 3 MB at Microsoft 365, whose large attachments
   go up one by one, with a real account.
 - Sending after a sign-in with an app password.

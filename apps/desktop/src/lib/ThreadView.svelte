@@ -26,6 +26,8 @@
   import { strings } from './strings';
   import { showToast } from './toast';
   import { today } from './today';
+  import { formatSendTime } from './sendLater';
+  import { unsnooze } from './snooze';
   import SnoozeDialog from './SnoozeDialog.svelte';
   import Summary from './Summary.svelte';
   import TranslationBar, { type Shown } from './TranslationBar.svelte';
@@ -123,6 +125,7 @@
       ...answers,
       ...(shown && stars ? [starItem(shown)] : []),
       ...(stars ? [item('snooze', strings.snooze.set, () => (snoozing = true))] : []),
+      ...(waits ? [item('unsnooze', strings.snooze.stop, () => void wake())] : []),
       ...(labelled ? [item('label', strings.labels.set, () => (labelling = true))] : []),
       ...(movable ? [item('move', strings.folders.move, () => (moving = true))] : []),
       ...(shown ? [item('filter', strings.prefs.filters.like, () => filterLike(accountOf(shownThread), shown))] : []),
@@ -243,6 +246,13 @@
   const movable = $derived(stars && canMove(thrid));
   let moving = $state(false);
   let snoozing = $state(false);
+  /** When it comes back to the Inbox. */
+  const waits = $derived(stars ? thread?.snoozedUntil : null);
+
+  async function wake() {
+    const id = thrid;
+    if ((await unsnooze(id)) && id === thrid && thread) thread.snoozedUntil = null;
+  }
   /** It is gone, but a reply is open. */
   let left = $state(false);
 
@@ -356,6 +366,13 @@
     <div class={['page', { full }]}>
       <h1>{thread?.subject || (thread ? strings.noSubject : '')}</h1>
       {#if subject}<p class="subject" dir="auto">{subject}</p>{/if}
+      {#if waits}
+        <div class="waits">
+          <Icon name="clock" />
+          <span>{strings.snooze.until(formatSendTime(waits, now))}</span>
+          <button onclick={wake}>{strings.snooze.stop}</button>
+        </div>
+      {/if}
       {#if labels.length}
         <ul class="labels" aria-label={strings.labels.title}>
           {#each labels as name (name)}
@@ -812,6 +829,7 @@
     color: var(--mute);
     overflow-wrap: anywhere;
   }
+  .waits,
   .msg :global(.notice) {
     display: flex;
     flex-wrap: wrap;
@@ -828,6 +846,13 @@
   .msg :global(.notice > span) {
     flex: 1 1 150px;
   }
+  .waits {
+    margin-top: -4px;
+  }
+  .waits span {
+    flex: 1 1 150px;
+  }
+  .waits button,
   .msg :global(.notice button) {
     max-width: 100%;
     min-height: 30px;
@@ -840,6 +865,7 @@
     overflow-wrap: anywhere;
     text-align: left;
   }
+  .waits button:hover,
   .msg :global(.notice button:hover) {
     background: var(--hover);
   }

@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { tick } from 'svelte';
 import { vi } from 'vitest';
 
-const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, listDrafts, cancelSend, newReply, unsubscribe, summaries, ...translation } = vi.hoisted(() => ({
+const { snooze, getThread, loadBody, markRead, act, star, openLink, draftOfMessage, listDrafts, cancelSend, newReply, unsubscribe, summaries, ...translation } = vi.hoisted(() => ({
+  snooze: vi.fn(),
   unsubscribe: vi.fn(),
   summaries: {
     summary: vi.fn(async (_id: string, _text: string | null): Promise<unknown> => ({ kind: 'none' })),
@@ -27,7 +28,7 @@ const { getThread, loadBody, markRead, act, star, openLink, draftOfMessage, list
 }));
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
-  api: { getThread, loadBody, markRead, act, star, allowSender: vi.fn(), openLink, draftOfMessage, listDrafts, cancelSend, newReply, unsubscribe, ...summaries, ...translation },
+  api: { snooze, getThread, loadBody, markRead, act, star, allowSender: vi.fn(), openLink, draftOfMessage, listDrafts, cancelSend, newReply, unsubscribe, ...summaries, ...translation },
 }));
 
 import { get } from 'svelte/store';
@@ -36,6 +37,7 @@ import { emptyDraft } from './compose';
 import { composer } from './composeStore';
 import ThreadView from './ThreadView.svelte';
 import { appearance } from './appearance';
+import { formatSendTime } from './sendLater';
 import { strings } from './strings';
 import { toastState } from './toast';
 
@@ -243,6 +245,26 @@ test('a_mailing_list_is_left_with_a_click_a_page_or_a_mail', async () => {
   await show({ way: 'mail', to: 'u@x.no', subject: 'stop', body: 'a <b>\nc' });
   expect(get(composer)?.draft).toMatchObject({ to: ['u@x.no'], subject: 'stop', html: '<p>a &lt;b&gt;</p><p>c</p>', id: null });
   composer.set(null);
+});
+
+test('a_snoozed_conversation_says_until_when_and_can_be_brought_back', async () => {
+  loadBody.mockReset().mockResolvedValue({ remoteCount: 0, spam: false, attachments: [] });
+  const until = Date.now() / 1000 + 86_400;
+  getThread.mockResolvedValue({ ...thread('6', false), snoozedUntil: until });
+  snooze.mockReset().mockRejectedValueOnce('no').mockResolvedValue(undefined);
+  const { component } = render(ThreadView, { thrid: '6', onclose: vi.fn() });
+  await flush();
+  const offered = () => component.commands().find((c) => c.title === strings.snooze.stop);
+  const stop = screen.getByRole('button', { name: strings.snooze.stop });
+  expect(screen.getByText(strings.snooze.until(formatSendTime(until, new Date())))).toBeTruthy();
+  await fireEvent.click(stop);
+  await flush();
+  expect(offered()).toBeTruthy();
+  offered()!.run();
+  await flush();
+  expect(snooze).toHaveBeenLastCalledWith('6', null);
+  expect(screen.queryByRole('button', { name: strings.snooze.stop })).toBeNull();
+  expect(offered()).toBeUndefined();
 });
 
 test('every_link_asks_before_opening', async () => {

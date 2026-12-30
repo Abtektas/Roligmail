@@ -354,6 +354,8 @@ export interface ThreadDetail {
   scope: Scope;
   /** Every folder its messages are in. */
   scopes: Scope[];
+  /** Unix seconds: when it comes back to the Inbox. */
+  snoozedUntil?: number | null;
   /** Oldest first. */
   messages: Message[];
 }

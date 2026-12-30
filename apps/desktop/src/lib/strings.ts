@@ -631,6 +631,7 @@ export const strings = {
     button: 'Snooze',
     note: 'It leaves the Inbox and comes back unread then, or the next time Roligmail runs.',
     done: (when: string) => `Snoozed. Back in the Inbox: ${when}.`,
+    until: (when: string) => `Snoozed until: ${when}`,
     stop: 'Stop snoozing',
     failed: "Couldn't snooze this conversation.",
   },
