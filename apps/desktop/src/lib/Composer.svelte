@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import type { Editor } from '@tiptap/core';
+  import { getHTMLFromFragment, type Editor } from '@tiptap/core';
   import { api, onEvent, type AccountNo, type AttachmentRef, type DraftDto, type Id, type Sending } from './api';
   import { accounts, emailOf, openAccounts, signatureOf } from './accounts';
   import AddressInput from './AddressInput.svelte';
@@ -10,6 +10,7 @@
   import { confirm } from './ConfirmDialog.svelte';
   import { createEditor } from './editor';
   import Icon from './Icon.svelte';
+  import SavedTexts from './SavedTexts.svelte';
   import SendLater from './SendLater.svelte';
   import { formatSize } from './format';
   import { linux } from './platform';
@@ -56,6 +57,7 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let laterOpen = $state(false);
+  let textsOpen = $state(false);
   let linkOpen = $state(false);
   let linkHref = $state('');
   /** The cursor is in a table. */
@@ -123,6 +125,20 @@
     quote = '';
     patch({ html, text: editor?.getText() ?? '' });
     editor?.commands.focus();
+  }
+
+  const selected = () => !!editor && !editor.state.selection.empty;
+
+  /** What is selected, or all that is typed without the signature. */
+  function typedText(): string {
+    if (!editor) return '';
+    if (selected()) return getHTMLFromFragment(editor.state.selection.content().content, editor.schema);
+    return resigned(editor.getHTML(), signatureOf($accounts, d.account), '');
+  }
+
+  function insertText(html: string) {
+    textsOpen = false;
+    editor?.chain().focus().insertContent(html).run();
   }
 
   function patch(p: Partial<DraftDto>) {
@@ -637,6 +653,16 @@
       {#if laterOpen}<SendLater onpick={send} onclose={() => (laterOpen = false)} />{/if}
     </span>
     <button class="icon" aria-label={strings.attach} title={strings.attach} onclick={() => track(pick())}><Icon name="attach" /></button>
+    <span class="later">
+      <button
+        class="icon"
+        aria-label={strings.savedTexts.title}
+        title={strings.savedTexts.title}
+        aria-expanded={textsOpen}
+        onclick={() => (textsOpen = !textsOpen)}><Icon name="text" /></button
+      >
+      {#if textsOpen}<SavedTexts selection={selected()} current={typedText} onpick={insertText} onclose={() => (textsOpen = false)} />{/if}
+    </span>
     {#if linux || d.sign || d.encrypt}
       <button
         class="icon"

@@ -139,6 +139,7 @@ Object.assign(api, {
   signInAppPassword: async (number, email) => signIn(number, email),
   unsent: async (number) => ({ drafts: number === 1 ? ['Lunch on Sunday', ''] : [], sends: number === 1 ? ['Minutes'] : [], actions: 0 }),
   removeAccount: async (number) => void (accounts = accounts.filter((a) => a.number !== number)),
+  changeSettings: async (part) => void Object.assign(defaults, part),
   settings: async () => [{ ...defaults, appearance }, { login: false, loginPossible: false, language: 'en', version: '0.1.0', updates: true }],
   health,
   diagnostics: async (number) => ({ health: await health(number), history: [], actions: [], notifications: 'allowed', version: '0.0.0' }),

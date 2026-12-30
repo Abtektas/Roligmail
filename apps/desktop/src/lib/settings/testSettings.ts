@@ -15,4 +15,5 @@ export const defaults: Settings = {
   undoSendSecs: 10,
   cardLibrary: null,
   lookForUpdates: true,
+  savedTexts: [],
 };

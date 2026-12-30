@@ -2,6 +2,7 @@
   import { openAccounts } from '../accounts';
   import { strings } from '../strings';
   import Pick from './Pick.svelte';
+  import SavedTexts from './SavedTexts.svelte';
   import SendAs from './SendAs.svelte';
   import Senders from './Senders.svelte';
   import Signature from './Signature.svelte';
@@ -35,6 +36,8 @@
 {#each $openAccounts as account (account.number)}
   <Signature {account} several={$openAccounts.length > 1} {run} />
 {/each}
+
+<SavedTexts {settings} {change} {run} />
 
 {#each $openAccounts.filter((a) => a.labels) as account (account.number)}
   <SendAs {account} several={$openAccounts.length > 1} {run} />
