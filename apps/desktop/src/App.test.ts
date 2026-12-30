@@ -12,6 +12,7 @@ import App from './App.svelte';
 import { accounts } from './lib/accounts';
 import { api, showAccount, shownAccount, type Account, type Counts, type Health, type SyncProblem, type Thread } from './lib/api';
 import { panels } from './lib/composeStore';
+import { newFilter } from './lib/newFilter';
 import { strings } from './lib/strings';
 
 const health = (problem: SyncProblem | null): Health => ({
@@ -462,6 +463,28 @@ test('a_row_of_all_accounts_names_its_account_and_acts_in_it', async () => {
   expect(act.mock.calls).toEqual([['2-7', 'mail', 'trash']]);
   expect(screen.queryByText('Subject 2-7')).toBeNull();
   expect(screen.getByText('Subject 1-7')).toBeTruthy();
+});
+
+test('a_filter_starts_from_the_sender_of_a_row', async () => {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(340);
+  vi.spyOn(api, 'health').mockResolvedValue(health(null));
+  vi.mocked(api.listThreads).mockResolvedValue([row(2, 7)]);
+  const by = (address: string, draft = false) => {
+    const from = { name: null, address, raw: address };
+    return { msgid: '2-7', from, to: [], cc: [], date: 1, snippet: null, hasAttachments: false, unread: false, starred: false, draft, labels: [] };
+  };
+  const messages = [by('news@shop.example'), by(SECOND.email), by('d@example.com', true)];
+  vi.spyOn(api, 'getThread').mockResolvedValue({ ...hello('2-7'), messages });
+  await showAll();
+  await fireEvent.contextMenu(screen.getByText('Subject 2-7'));
+  let to: unknown;
+  const stop = newFilter.subscribe((f) => (to = f ?? to));
+  await fireEvent.click(screen.getByRole('menuitem', { name: strings.prefs.filters.like }));
+  await flush();
+  stop();
+  expect(to).toEqual({ account: 2, from: 'news@shop.example' });
+  expect(screen.getByRole('heading', { name: strings.settings })).toBeTruthy();
 });
 
 test('a_notification_opens_its_mail_without_leaving_all_accounts', async () => {

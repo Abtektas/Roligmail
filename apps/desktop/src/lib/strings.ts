@@ -339,7 +339,13 @@ export const strings = {
     filters: {
       title: 'Filters',
       of: (email: string) => `Filters of ${email}`,
-      note: 'They sort new mail that comes to the Inbox, while Roligmail runs. Mail that is there already stays as it is.',
+      note: 'They sort new mail that comes to the Inbox, while Roligmail runs. For mail that is there already, use “Sort the Inbox”.',
+      sort: 'Sort the Inbox',
+      sorted: (n: number) => (n === 1 ? '1 mail sorted' : `${n} mails sorted`),
+      nothing: 'Nothing in the Inbox to sort',
+      /** In the menu of a mail. */
+      like: 'Filter mail like this…',
+      likeFailed: 'The sender of this mail is not clear',
       none: 'No filters yet.',
       add: 'New filter',
       change: 'Change filter',

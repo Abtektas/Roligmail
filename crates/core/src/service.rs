@@ -821,6 +821,18 @@ where
         filters::save(&mut store, &all)
     }
 
+    /// Uses a filter on the mail that is in the Inbox already. Returns the
+    /// token to undo it and the number of mails that changed.
+    pub fn run_filter(&self, id: u32) -> Result<(UndoToken, u32)> {
+        let folders = !self.can_label()?;
+        let mut store = self.lock();
+        let all = filters::list(&store)?;
+        let filter = all.iter().find(|f| f.id == id).ok_or(CoreError::NotFound)?;
+        let (applied, mails) = filters::sort_inbox(&mut store, self.acct, filter, folders)?;
+        drop(store);
+        Ok((UndoToken(self.announce(applied)), mails))
+    }
+
     /// What it did stays.
     pub fn remove_filter(&self, id: u32) -> Result<()> {
         let mut store = self.lock();

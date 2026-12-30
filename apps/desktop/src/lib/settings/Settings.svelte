@@ -17,6 +17,7 @@
   import { api, onEvent } from '../api';
   import { accounts } from '../accounts';
   import { appearance } from '../appearance';
+  import { newFilter } from '../newFilter';
   import { linux } from '../platform';
   import { strings } from '../strings';
   import Accounts from './Accounts.svelte';
@@ -38,6 +39,9 @@
 
   let page = $state<Name>('general');
   const Page = $derived(PAGES[page]);
+  $effect(() => {
+    if ($newFilter) page = 'filters';
+  });
   let settings = $state<Settings | null>(null);
   let mac = $state<Mac | null>(null);
   let error = $state<string | null>(null);

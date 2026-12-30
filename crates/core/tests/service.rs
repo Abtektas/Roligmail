@@ -1044,6 +1044,52 @@ async fn labels_get_another_name_and_go() {
 }
 
 #[tokio::test]
+async fn a_filter_sorts_the_mail_that_is_there_and_can_be_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fake = mailbox();
+    // More than go into one entry of the queue.
+    for id in 10..160 {
+        let labels: &[&str] = if id == 10 { &[] } else { &["\\Inbox"] };
+        fake.add(MessageMeta {
+            from: "news@shop.example".into(),
+            ..meta(id, id, id as i64, Flags::empty(), labels)
+        });
+    }
+    let svc = service(&dir, &fake);
+    svc.sync_once().await.unwrap();
+    let news = Filter {
+        from: "news@shop.example".into(),
+        label: "Shops".into(),
+        archive: true,
+        read: true,
+        ..Filter::default()
+    };
+    svc.save_filter(news).unwrap();
+    assert!(svc.run_filter(7).is_err());
+    let count = |view: View| svc.list_threads(view, None, 1000).unwrap().len();
+    let shops = || count(View::Label("Shops".into()));
+    let inbox = || count(View::Inbox(Category::Primary));
+    let before = inbox();
+
+    // Undone while it waits, and after the server had it.
+    for sent in [false, true] {
+        let (token, mails) = svc.run_filter(1).unwrap();
+        assert_eq!((mails, shops(), inbox()), (149, 149, before - 149));
+        if sent {
+            svc.sync_once().await.unwrap();
+            assert_eq!((shops(), inbox()), (149, before - 149));
+            assert_eq!(svc.run_filter(1).unwrap().1, 0);
+        }
+        svc.undo(token).unwrap();
+        svc.sync_once().await.unwrap();
+        assert_eq!((shops(), inbox()), (0, before), "{sent}");
+        let m = svc.get_thread(20).unwrap().messages.remove(0);
+        assert_eq!(m.flags, Flags::empty());
+        assert_eq!(svc.health().unwrap().pending_ops, 0);
+    }
+}
+
+#[tokio::test]
 async fn filters_sort_new_mail_in_the_inbox() {
     let dir = tempfile::tempdir().unwrap();
     let mut fake = mailbox();

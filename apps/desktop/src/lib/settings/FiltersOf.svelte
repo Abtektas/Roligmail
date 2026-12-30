@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, type Account, type Filter } from '../api';
+  import { newFilter } from '../newFilter';
+  import { showToast } from '../toast';
   import { strings } from '../strings';
   import Row from './Row.svelte';
   import type { PageProps } from './Settings.svelte';
@@ -19,6 +21,14 @@
   let saving = $state(false);
   // At Microsoft a folder takes the mail out of the Inbox by itself.
   const actions = $derived(account.labels || !form.label.trim() ? (['archive', 'read', 'star'] as const) : (['read', 'star'] as const));
+
+  let first = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if ($newFilter?.account !== account.number) return;
+    form = { ...empty, from: $newFilter.from };
+    newFilter.set(null);
+    first?.querySelector('input')?.focus();
+  });
 
   const load = async () => void (filters = await api.filters(account.number));
   onMount(() => {
@@ -51,6 +61,17 @@
     saving = false;
   }
 
+  const sort = (f: Filter) =>
+    run(async () => {
+      saving = true;
+      try {
+        const [token, mails] = await api.runFilter(account.number, f.id);
+        showToast(mails ? text.sorted(mails) : text.nothing, mails ? token : null, { ms: mails ? 15_000 : undefined });
+      } finally {
+        saving = false;
+      }
+    });
+
   const remove = (f: Filter) =>
     run(async () => {
       await api.removeFilter(account.number, f.id);
@@ -63,6 +84,7 @@
 <p>{text.note}</p>
 {#each filters as f (f.id)}
   <Row name={when(f)} note={then(f)}>
+    <button class="plain" aria-label="{text.sort}: {when(f)}" disabled={saving} onclick={() => sort(f)}>{text.sort}</button>
     <button class="plain" aria-label="{text.edit}: {when(f)}" onclick={() => (form = { ...f })}>{text.edit}</button>
     <button class="plain" aria-label="{strings.prefs.remove}: {when(f)}" onclick={() => remove(f)}>{strings.prefs.remove}</button>
   </Row>
@@ -72,7 +94,7 @@
 
 <form onsubmit={save} aria-labelledby={id}>
   <h3 {id}>{form.id ? text.change : text.add}</h3>
-  <div class="fields">
+  <div class="fields" bind:this={first}>
     {#each conditions as c (c)}
       <label>{text[c]}<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="{id}-words" bind:value={form[c]} /></label>
     {/each}

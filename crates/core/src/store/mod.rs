@@ -806,6 +806,18 @@ impl Store {
         Ok(out)
     }
 
+    /// The messages in All Mail that carry `label`.
+    pub(crate) fn all_with_label(&self, acct: AccountId, label: &str) -> Result<Vec<u64>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT m.gm_msgid FROM message_labels ml JOIN labels l ON l.id = ml.label_id
+             CROSS JOIN messages m ON m.id = ml.message_id
+             WHERE l.account_id = ?1 AND l.name = ?2
+               AND m.folder_id IN (SELECT id FROM folders WHERE special_use = '\\All')",
+        )?;
+        let ids = stmt.query_map(params![acct, label], |r| Ok(r.get::<_, i64>(0)? as u64))?;
+        Ok(ids.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// What a filter looks at in a message.
     pub(crate) fn headers(&self, acct: AccountId, gm_msgid: u64) -> Result<Option<Headers>> {
         Ok(self

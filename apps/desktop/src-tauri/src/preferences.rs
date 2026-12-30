@@ -3,7 +3,7 @@
 
 use crate::autostart;
 use crate::commands::{CmdResult, err, svc};
-use crate::dto;
+use crate::dto::{self, RowId};
 use crate::notify;
 use crate::platform::notifications;
 use crate::settings::{Appearance, ModelChoice, Settings, SettingsFile, Summary, Translation};
@@ -11,11 +11,11 @@ use crate::state::AppState;
 use crate::translation;
 use crate::tray;
 use crate::update;
-use roligmail_core::accounts::AccountNo;
+use roligmail_core::accounts::{AccountNo, InAccount};
 use roligmail_core::error::io_class;
 use roligmail_core::filters::Filter;
 use roligmail_core::local_model::{Installed, Server};
-use roligmail_core::service::default_data_dir;
+use roligmail_core::service::{UndoToken, default_data_dir};
 use roligmail_core::summary::{self, Model};
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::spawn_blocking;
@@ -216,6 +216,20 @@ pub fn save_filter(
     filter: Filter,
 ) -> CmdResult<()> {
     svc(&state, account)?.save_filter(filter).map_err(err)
+}
+
+/// Uses it on the mail that is in the Inbox already. Returns the undo token
+/// and the number of mails that changed. Not on the main thread: an Inbox can
+/// be large.
+#[tauri::command(async)]
+pub fn run_filter(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    id: u32,
+) -> CmdResult<(Vec<RowId>, u32)> {
+    let (UndoToken(ops), mails) = svc(&state, account)?.run_filter(id).map_err(err)?;
+    let op = |id| InAccount::new(account, id);
+    Ok((ops.into_iter().map(op).collect(), mails))
 }
 
 #[tauri::command]

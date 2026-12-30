@@ -15,6 +15,7 @@
   import FolderPicker from './FolderPicker.svelte';
   import LabelPicker from './LabelPicker.svelte';
   import { canLabel, canMove } from './labels';
+  import { filterLikeThread } from './newFilter';
   import RowMenu from './RowMenu.svelte';
   import { soon } from './soon';
   import { isInboxView, isNavKey, nextAfterRemoval, nextIndex, removesRow, reselect } from './listNav';
@@ -249,8 +250,11 @@
       run();
       menu = null;
     };
-    if (canLabel(t.thrid)) return [{ title: strings.labels.set, run: then(() => (labelling = t)) }];
-    return canMove(t.thrid) ? [{ title: strings.folders.move, run: then(() => (moving = t)) }] : [];
+    return [
+      ...(canLabel(t.thrid) ? [{ title: strings.labels.set, run: then(() => (labelling = t)) }] : []),
+      ...(canMove(t.thrid) ? [{ title: strings.folders.move, run: then(() => (moving = t)) }] : []),
+      { title: strings.prefs.filters.like, run: then(() => void filterLikeThread(t.thrid)) },
+    ];
   };
 
   async function act(t: Thread, action: ActionName) {

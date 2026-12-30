@@ -6,9 +6,10 @@
 
 use crate::gmail::labels;
 use crate::search::fold;
-use crate::store::{OpKind, Store};
+use crate::store::{Applied, OpKind, Store};
 use crate::{AccountId, CoreError, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Where the filters of an account are kept, as JSON.
 const KEY: &str = "filters";
@@ -214,6 +215,37 @@ pub(crate) fn run(
     threads.sort_unstable();
     threads.dedup();
     Ok(threads)
+}
+
+/// Messages in one entry of the queue.
+const CHUNK: usize = 100;
+
+/// Does what `filter` says to the mail that is in the Inbox already. Returns
+/// what changed and the number of mails. The ops are in the order to undo them.
+pub(crate) fn sort_inbox(
+    store: &mut Store,
+    acct: AccountId,
+    filter: &Filter,
+    folders: bool,
+) -> Result<(Applied, u32)> {
+    let mut mails = Vec::new();
+    for id in store.all_with_label(acct, "\\Inbox")? {
+        if store.headers(acct, id)?.is_some_and(|m| filter.matches(&m)) {
+            mails.push(id);
+        }
+    }
+    let mut out = Applied::default();
+    let mut changed = BTreeSet::new();
+    for part in mails.chunks(CHUNK) {
+        let (applied, ids) = store.apply_to_many(acct, part, &filter.does(folders))?;
+        out.ops.extend(applied.ops);
+        out.threads.extend(applied.threads);
+        changed.extend(ids);
+    }
+    out.ops.reverse();
+    out.threads.sort_unstable();
+    out.threads.dedup();
+    Ok((out, changed.len() as u32))
 }
 
 #[cfg(test)]

@@ -23,7 +23,8 @@ so reading, searching and moving between messages never waits on the network.
   of Microsoft 365 are listed in the same place: mail can be moved to them, and they can be made,
   renamed and deleted.
 - Filters, in Settings: new mail in the Inbox gets a label or goes to a folder, is
-  archived, marked as read or starred by its sender, recipients or subject.
+  archived, marked as read or starred by its sender, recipients or subject. A filter
+  can start from a mail, and can sort the mail that is in the Inbox already.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
 - Warning when a link's text and target differ.
@@ -140,9 +141,8 @@ Planned features and jobs to pick up are in the roadmap, under
   a check whether a certificate was revoked, smart cards on macOS, and search in
   encrypted mail. What was decrypted stays in memory only, so the card is needed
   again after a restart.
-- Filters work only while Roligmail runs, look at the sender, the recipients and the
-  subject only, and cannot be used on mail that is there already. Those of Gmail
-  and Outlook are not shown. Labels cannot be given a colour here, and one
+- Filters work only while Roligmail runs, and look at the sender, the recipients and
+  the subject only. Those of Gmail and Outlook are not shown. Labels cannot be given a colour here, and one
   without mail is not listed.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.

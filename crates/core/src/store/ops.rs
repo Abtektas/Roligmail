@@ -858,6 +858,41 @@ impl Store {
         Ok(threads)
     }
 
+    /// Does several things to many messages, each as one op. Undo takes back
+    /// the last op first. Also returns the messages that changed.
+    pub(crate) fn apply_to_many(
+        &mut self,
+        acct: AccountId,
+        gm_msgids: &[u64],
+        does: &[(OpKind, Option<&str>)],
+    ) -> Result<(Applied, BTreeSet<u64>)> {
+        let tx = write_tx(&mut self.conn)?;
+        let (mut out, mut undo) = (Applied::default(), Vec::new());
+        let mut changed = BTreeSet::new();
+        for (kind, label) in does {
+            // Read each time: an op holds how the messages were before it.
+            let mut picked = Vec::new();
+            for id in gm_msgids {
+                picked.extend(pick_by_msgid(&tx, acct, *id)?);
+            }
+            keep_changing(&mut picked, *kind);
+            if *kind == OpKind::SetLabel(true) {
+                picked.retain(|p| !p.prior.labels.iter().any(|l| Some(l.as_str()) == *label));
+            }
+            let Some(p) = picked.first() else { continue };
+            let thrid = thread_of(&tx, p.row)? as u64;
+            changed.extend(picked.iter().map(|p| p.prior.gm_msgid));
+            let (applied, entry) = queue_local(&tx, acct, *kind, thrid, &picked, None, *label)?;
+            out.ops.extend(applied.ops);
+            out.threads.extend(applied.threads);
+            undo.extend(entry);
+        }
+        tx.commit()?;
+        // All of them, also past the usual limit: they are undone together.
+        self.undo_log.extend(undo);
+        Ok((out, changed))
+    }
+
     /// Adds the label `name` to every message of the conversation in All
     /// Mail, or takes it off. A label that differs from a known one only in
     /// case is that one, as in Gmail.
