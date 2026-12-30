@@ -13,6 +13,7 @@ use crate::tray;
 use crate::update;
 use roligmail_core::accounts::AccountNo;
 use roligmail_core::error::io_class;
+use roligmail_core::filters::Filter;
 use roligmail_core::local_model::{Installed, Server};
 use roligmail_core::service::default_data_dir;
 use roligmail_core::summary::{self, Model};
@@ -199,6 +200,27 @@ pub fn forget_sender(
     sender: String,
 ) -> CmdResult<()> {
     svc(&state, account)?.forget_sender(&sender).map_err(err)
+}
+
+/// What happens by itself to new mail in the Inbox of the account.
+#[tauri::command]
+pub fn filters(state: State<'_, AppState>, account: AccountNo) -> CmdResult<Vec<Filter>> {
+    svc(&state, account)?.filters().map_err(err)
+}
+
+/// A new filter has the id 0.
+#[tauri::command]
+pub fn save_filter(
+    state: State<'_, AppState>,
+    account: AccountNo,
+    filter: Filter,
+) -> CmdResult<()> {
+    svc(&state, account)?.save_filter(filter).map_err(err)
+}
+
+#[tauri::command]
+pub fn remove_filter(state: State<'_, AppState>, account: AccountNo, id: u32) -> CmdResult<()> {
+    svc(&state, account)?.remove_filter(id).map_err(err)
 }
 
 #[tauri::command]

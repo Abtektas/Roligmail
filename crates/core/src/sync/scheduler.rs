@@ -20,11 +20,14 @@
 //! What it logs is for a file the user may share: counts, ids, durations
 //! and [`CoreError::class`], never the text of a mail or of an error.
 
+use crate::auth::Provider;
 use crate::blobs::BlobStore;
 use crate::events::{CoreEvent, EventBus, SyncHealth, SyncProblem};
+use crate::filters;
 use crate::gmail::{Idle, IdleOutcome, ImapOps, SpecialUse};
 use crate::ops;
 use crate::outbox;
+use crate::service::provider;
 use crate::smtp::SmtpSender;
 use crate::store::Store;
 use crate::sync::bodies::{self, ByteBudget, DEFAULT_DAILY_BYTES};
@@ -426,9 +429,9 @@ where
         let initial_done = self.store.initial_sync_done(self.acct, &synced)?;
         // New mail first: the rest of the shallow pass takes seconds more.
         let report = incremental::new_mail(conn, &mut self.store, self.acct).await?;
-        self.publish(&report)?;
+        self.filter_and_publish(conn, &report).await?;
         let report = incremental::shallow(conn, &mut self.store, self.acct).await?;
-        self.publish(&report)?;
+        self.filter_and_publish(conn, &report).await?;
         self.store.remove_unused_blobs(&self.blobs)?;
         let mut more_drafts = false;
         if initial_done {
@@ -505,6 +508,22 @@ where
         }
         drafts::empty_trash_list(conn, store, acct, unix_now()).await?;
         Ok(pulled.more)
+    }
+
+    /// The filters come first: mail that they archive is not announced.
+    async fn filter_and_publish(&mut self, conn: &mut S, report: &SyncReport) -> Result<()> {
+        let folders = provider(&self.store)? == Provider::Microsoft;
+        let filtered = filters::run(&mut self.store, self.acct, &report.new, folders);
+        // New mail is told about once, so also if a filter could not run.
+        self.publish(report)?;
+        if filtered?.is_empty() {
+            return Ok(());
+        }
+        let sent = ops::drain(conn, &mut self.store, self.acct, &self.bus, unix_now()).await?;
+        if !sent.threads.is_empty() {
+            self.bus.emit(CoreEvent::ThreadsChanged(sent.threads));
+        }
+        Ok(())
     }
 
     fn publish(&self, report: &SyncReport) -> Result<()> {

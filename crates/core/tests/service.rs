@@ -5,8 +5,9 @@ use roligmail_core::CoreError;
 use roligmail_core::ai::Maker;
 use roligmail_core::compose::{Draft, DraftKind};
 use roligmail_core::events::CoreEvent;
+use roligmail_core::filters::Filter;
 use roligmail_core::service::{MailService, Show, UNDO_SEND_SECS};
-use roligmail_core::store::{Action, Category, Flags, Scope, Store, View};
+use roligmail_core::store::{Action, Category, Flags, MessageMeta, Scope, Store, View};
 use roligmail_core::summary::{Length, Options};
 use roligmail_core::testing::{FakeImap, FakeSmtp};
 use roligmail_core::translate::Outcome;
@@ -1040,4 +1041,86 @@ async fn labels_get_another_name_and_go() {
     assert_eq!(svc.labels().unwrap(), ["Bills", "WORK/A", "Workshop"]);
     let left = svc.list_threads(View::All, None, 10).unwrap();
     assert_eq!(left.len(), 3, "the mail stays");
+}
+
+#[tokio::test]
+async fn filters_sort_new_mail_in_the_inbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fake = mailbox();
+    let svc = service(&dir, &fake);
+    let news = Filter {
+        from: "news@shop.example".into(),
+        label: "Shops".into(),
+        archive: true,
+        read: true,
+        ..Filter::default()
+    };
+    let paid = Filter {
+        subject: "invoice".into(),
+        label: "Money".into(),
+        star: true,
+        ..Filter::default()
+    };
+    // The mail that is there when the account is added stays as it is.
+    let all = Filter {
+        from: "a@example.com".into(),
+        archive: true,
+        ..Filter::default()
+    };
+    svc.save_filter(all).unwrap();
+    svc.sync_once().await.unwrap();
+    assert!(fake.write_calls().is_empty());
+    svc.remove_filter(1).unwrap();
+    assert!(svc.save_filter(Filter::default()).is_err());
+    for f in [&news, &paid] {
+        svc.save_filter(f.clone()).unwrap();
+    }
+
+    let mail = |id: u64, from: &str, subject: &str, labels: &[&str]| MessageMeta {
+        from: from.into(),
+        subject: subject.into(),
+        ..meta(id, id, id as i64, Flags::empty(), labels)
+    };
+    let shop = "The Shop <news@shop.example>";
+    fake.add(mail(4, shop, "Sale", &["\\Inbox"]));
+    fake.add(mail(5, shop, "Your invoice", &["\\Inbox"]));
+    fake.add(mail(6, "b@example.com", "Invoices", &["\\Inbox"]));
+    // Archived by a filter at Gmail already.
+    fake.add(mail(7, shop, "Sale", &[]));
+    svc.sync_once().await.unwrap();
+    let labels = |id: u64| {
+        let m = svc.get_thread(id).unwrap().messages.remove(0);
+        let mut labels = m.labels;
+        labels.sort();
+        (labels.join(" "), m.flags)
+    };
+    let done = Flags::SEEN | Flags::FLAGGED;
+    let check = || {
+        assert_eq!(labels(4), ("Shops".into(), Flags::SEEN));
+        assert_eq!(labels(5), ("Money Shops".into(), done));
+        assert_eq!(labels(6), ("\\Inbox".into(), Flags::empty()));
+        assert_eq!(labels(7), (String::new(), Flags::empty()));
+    };
+    check();
+    assert_eq!(svc.health().unwrap().pending_ops, 0);
+    let calls = fake.write_calls().len();
+    svc.sync_once().await.unwrap();
+    check();
+    assert_eq!(fake.write_calls().len(), calls, "once for each mail");
+
+    // A filter follows its label, and goes with it.
+    svc.rename_label("Shops", "Buy").await.unwrap();
+    let mut kept = svc.filters().unwrap();
+    assert_eq!((kept[0].id, kept[0].label.as_str()), (1, "Buy"));
+    kept[0].read = false;
+    kept[0].label = "buy".into();
+    svc.save_filter(kept[0].clone()).unwrap();
+    let now = svc.filters().unwrap();
+    assert_eq!(
+        (now.len(), now[0].read, now[0].label.as_str()),
+        (2, false, "Buy")
+    );
+    svc.delete_label("Buy").await.unwrap();
+    let left = svc.filters().unwrap();
+    assert_eq!((left.len(), left[0].label.as_str()), (1, "Money"));
 }

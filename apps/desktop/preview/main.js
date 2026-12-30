@@ -71,6 +71,7 @@ const threads = (account) =>
     };
   });
 
+const filters = { 1: [{ id: 1, from: 'news@shop.example', to: '', subject: '', label: 'Money', archive: true, read: true, star: false }] };
 let folders = ['Archive 2025', 'Projects', 'Projects/Alpha'];
 // In the address: labels=<how many more>.
 const labelled = { '1-1': ['Club'], '1-2': ['Club/Boats', 'Money'], '1-4': ['Books to read this winter, or next summer'], '2-1': ['Archive 2025'] };
@@ -136,6 +137,12 @@ Object.assign(api, {
   storage: async (number) => ({ messages: number * 1234, mailBytes: number * 5e8, imageBytes: 2e6, summaries: 12, translations: 0 }),
   clearKept: async () => {},
   allowedSenders: async (number) => senders[number] ?? [],
+  filters: async (number) => filters[number] ?? [],
+  saveFilter: async (number, filter) => {
+    const all = filters[number] ?? [];
+    filters[number] = filter.id ? all.map((f) => (f.id === filter.id ? filter : f)) : [...all, { ...filter, id: all.length + 1 }];
+  },
+  removeFilter: async (number, id) => void (filters[number] = filters[number].filter((f) => f.id !== id)),
   addSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: [...(a.sendAs ?? []), address] } : a))),
   removeSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: a.sendAs.filter((s) => s !== address) } : a))),
   forgetSender: async (number, sender) => void (senders[number] = senders[number].filter((s) => s !== sender)),

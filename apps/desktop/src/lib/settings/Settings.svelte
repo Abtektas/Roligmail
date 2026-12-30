@@ -22,6 +22,7 @@
   import Accounts from './Accounts.svelte';
   import General from './General.svelte';
   import Mail from './Mail.svelte';
+  import Filters from './Filters.svelte';
   import Encryption from './Encryption.svelte';
   import Summaries from './Summaries.svelte';
   import Translation from './Translation.svelte';
@@ -30,7 +31,7 @@
   let { email }: { email: string } = $props();
 
   const text = strings.prefs;
-  const PAGES = { general: General, accounts: Accounts, mail: Mail, summaries: Summaries, translation: Translation, encryption: Encryption, advanced: Advanced };
+  const PAGES = { general: General, accounts: Accounts, mail: Mail, filters: Filters, summaries: Summaries, translation: Translation, encryption: Encryption, advanced: Advanced };
   type Name = keyof typeof PAGES;
   // The app on macOS cannot load the library of a smart card.
   const names = (Object.keys(PAGES) as Name[]).filter((n) => linux || n !== 'encryption');

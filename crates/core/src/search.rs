@@ -43,6 +43,11 @@ fn fold_char(c: char) -> char {
     base
 }
 
+/// `text` as [`fold_char`] sees it, to look for one text in another.
+pub(crate) fn fold(text: &str) -> String {
+    text.chars().map(fold_char).collect()
+}
+
 /// Tokens as the index sees them: runs of letters and digits, folded.
 /// Returns `(byte_start, byte_end, folded)` over the original text.
 fn tokens(text: &str) -> Vec<(usize, usize, String)> {

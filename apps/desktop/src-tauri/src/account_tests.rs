@@ -569,6 +569,21 @@ fn another_sender_address_belongs_to_one_account() {
 }
 
 #[test]
+fn filters_belong_to_one_account() {
+    let w = Window::new();
+    let filter = serde_json::json!({ "id": 0, "from": "news", "archive": true });
+    let filter = serde_json::from_value(filter).unwrap();
+    p::save_filter(w.state(), no(2), filter).unwrap();
+    assert!(p::save_filter(w.state(), no(2), Default::default()).is_err());
+    let of = |n| p::filters(w.state(), no(n)).unwrap();
+    assert_eq!((of(1).len(), of(2).len()), (0, 1));
+    p::remove_filter(w.state(), no(1), 1).unwrap();
+    assert_eq!(of(2)[0].from, "news");
+    p::remove_filter(w.state(), no(2), 1).unwrap();
+    assert!(of(2).is_empty());
+}
+
+#[test]
 fn contacts_and_allowed_senders_are_those_of_the_account() {
     let w = Window::new();
     c::allow_sender(w.state(), mail(2, BOTH), "news@example.com".into()).unwrap();

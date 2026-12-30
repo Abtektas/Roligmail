@@ -3,8 +3,9 @@ mod common;
 use common::{fixture, meta};
 use roligmail_core::blobs::BlobStore;
 use roligmail_core::events::{CoreEvent, EventBus, SyncProblem};
+use roligmail_core::filters::{self, Filter};
 use roligmail_core::gmail::SpecialUse;
-use roligmail_core::store::{Action, Category, Flags, Scope, Store, View};
+use roligmail_core::store::{Action, Category, Flags, MessageMeta, Scope, Store, View};
 use roligmail_core::sync::scheduler::Outbound;
 use roligmail_core::sync::scheduler::{Scheduler, SchedulerConfig, SchedulerHandle};
 use roligmail_core::testing::{FakeImap, FakeSmtp};
@@ -780,5 +781,30 @@ async fn status_has_the_text_of_any_other_error() {
         problems(&drain(&mut r.rx)),
         [Some(SyncProblem::Failed("imap error: no route".into()))]
     );
+    r.handle.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn mail_that_a_filter_archives_is_not_announced() {
+    let mut r = start(mailbox(3), None);
+    tokio::time::sleep(MIN).await;
+    drain(&mut r.rx);
+    let mut store = Store::open(&r.db).unwrap();
+    let filter = Filter {
+        subject: "sale".into(),
+        archive: true,
+        ..Filter::default()
+    };
+    filters::save(&mut store, &[filter]).unwrap();
+    for (id, subject) in [(4, "Sale"), (5, "Lunch")] {
+        r.fake.add(MessageMeta {
+            subject: subject.into(),
+            ..meta(id, id, id as i64, Flags::empty(), &["\\Inbox"])
+        });
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(new_mail(&drain(&mut r.rx)), [5]);
+    let calls = r.fake.write_calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
     r.handle.shutdown().await;
 }

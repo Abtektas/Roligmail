@@ -832,6 +832,32 @@ impl Store {
         Ok(applied.0)
     }
 
+    /// Does several things to one message, for a filter. There is no Undo for
+    /// them: the user did nothing. Returns the threads that changed.
+    pub(crate) fn apply_filtered(
+        &mut self,
+        acct: AccountId,
+        gm_msgid: u64,
+        does: &[(OpKind, Option<&str>)],
+    ) -> Result<Vec<u64>> {
+        let tx = write_tx(&mut self.conn)?;
+        let mut threads = Vec::new();
+        for (kind, label) in does {
+            // Read each time: an op holds how the message was before it.
+            let mut picked: Vec<Picked> = pick_by_msgid(&tx, acct, gm_msgid)?.into_iter().collect();
+            keep_changing(&mut picked, *kind);
+            if *kind == OpKind::SetLabel(true) {
+                picked.retain(|p| !p.prior.labels.iter().any(|l| Some(l.as_str()) == *label));
+            }
+            let Some(p) = picked.first() else { continue };
+            let thrid = thread_of(&tx, p.row)? as u64;
+            let (applied, _) = queue_local(&tx, acct, *kind, thrid, &picked, None, *label)?;
+            threads.extend(applied.threads);
+        }
+        tx.commit()?;
+        Ok(threads)
+    }
+
     /// Adds the label `name` to every message of the conversation in All
     /// Mail, or takes it off. A label that differs from a known one only in
     /// case is that one, as in Gmail.

@@ -1,0 +1,264 @@
+//! Filters: what happens by itself to new mail in the Inbox.
+//!
+//! They run here, when the sync finds new mail, and not on the mail server:
+//! neither IMAP nor the permissions we ask for reach the filters there. What
+//! they do goes through the queue of actions, as if the user had done it.
+
+use crate::gmail::labels;
+use crate::search::fold;
+use crate::store::{OpKind, Store};
+use crate::{AccountId, CoreError, Result};
+use serde::{Deserialize, Serialize};
+
+/// Where the filters of an account are kept, as JSON.
+const KEY: &str = "filters";
+/// Longest text to look for, in characters.
+const TEXT_MAX: usize = 200;
+
+/// Every text that is not empty has to be in the mail, as whole words; upper
+/// and lower case and accents do not matter.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Filter {
+    /// 0: not saved yet.
+    pub id: u32,
+    /// In the name or the address of the sender.
+    pub from: String,
+    /// In one of the recipients, Cc too.
+    pub to: String,
+    pub subject: String,
+    /// A label to put on; at Microsoft 365 the folder to move to. Empty: none.
+    pub label: String,
+    /// Out of the Inbox.
+    pub archive: bool,
+    pub read: bool,
+    pub star: bool,
+}
+
+/// What a filter looks at.
+pub(crate) struct Headers {
+    pub from: String,
+    pub to: Vec<String>,
+    pub subject: String,
+}
+
+impl Filter {
+    /// Tidied, or the reason why it cannot be one. `folders`: at Microsoft 365.
+    pub fn checked(mut self, folders: bool) -> Result<Filter> {
+        let refused = |why: &str| Err(CoreError::Refused(why.into()));
+        for text in [&mut self.from, &mut self.to, &mut self.subject] {
+            *text = text.trim().to_owned();
+            if text.chars().count() > TEXT_MAX {
+                return refused("a text to look for is too long");
+            }
+            if !text.is_empty() && !text.contains(char::is_alphanumeric) {
+                return refused("a text to look for needs a letter or a digit");
+            }
+        }
+        self.label = match (self.label.trim(), folders) {
+            ("", _) => String::new(),
+            (name, true) => labels::checked_folder(name)?,
+            (name, false) => labels::checked_name(name)?,
+        };
+        if folders && !self.label.is_empty() {
+            self.archive = false; // The move takes it out of the Inbox.
+        }
+        if self.from.is_empty() && self.to.is_empty() && self.subject.is_empty() {
+            return refused("say which mail the filter is for");
+        }
+        if self.label.is_empty() && !self.archive && !self.read && !self.star {
+            return refused("say what the filter does");
+        }
+        Ok(self)
+    }
+
+    fn matches(&self, mail: &Headers) -> bool {
+        has_words(&mail.from, &self.from)
+            && (self.to.is_empty() || mail.to.iter().any(|t| has_words(t, &self.to)))
+            && has_words(&mail.subject, &self.subject)
+    }
+
+    /// The Inbox last: the others look for the mail there.
+    fn does(&self, folders: bool) -> Vec<(OpKind, Option<&str>)> {
+        let mut out = Vec::new();
+        if self.read {
+            out.push((OpKind::SetSeen(true), None));
+        }
+        if self.star {
+            out.push((OpKind::SetStarred(true), None));
+        }
+        if !self.label.is_empty() {
+            let kind = match folders {
+                true => OpKind::Move,
+                false => OpKind::SetLabel(true),
+            };
+            out.push((kind, Some(self.label.as_str())));
+        }
+        if self.archive {
+            out.push((OpKind::Archive, None));
+        }
+        out
+    }
+}
+
+/// Whether `text` has `words` with no letter or digit right before or after.
+/// An empty `words` is in every text.
+fn has_words(text: &str, words: &str) -> bool {
+    if words.is_empty() {
+        return true;
+    }
+    let (text, words) = (fold(text), fold(words));
+    // "ann@x.no" is not the end of "mary.ann@x.no".
+    let address = words.contains('@') && !words.starts_with('@');
+    let inside = |c: Option<char>| {
+        c.is_some_and(|c| c.is_alphanumeric() || (address && matches!(c, '.' | '-' | '_' | '+')))
+    };
+    // "@x.no" starts between two words by itself.
+    let starts = words.starts_with(char::is_alphanumeric);
+    let ends = words.ends_with(char::is_alphanumeric);
+    text.match_indices(&words).any(|(at, found)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + found.len()..].chars().next();
+        (!starts || !inside(before)) && (!ends || !inside(after))
+    })
+}
+
+/// The filters of an account, in the order they were made.
+pub fn list(store: &Store) -> Result<Vec<Filter>> {
+    let kept = store.kv_get(KEY)?;
+    // Unreadable counts as none: the mail then stays where it is.
+    Ok(kept
+        .and_then(|l| serde_json::from_str(&l).ok())
+        .unwrap_or_default())
+}
+
+pub fn save(store: &mut Store, filters: &[Filter]) -> Result<()> {
+    let list = serde_json::to_string(filters).map_err(|e| CoreError::Parse(e.to_string()))?;
+    store.kv_set(KEY, &list)
+}
+
+/// Follows a label that got the name `to`, or that was deleted, with those
+/// `below` it: a filter that would make it again goes too.
+pub(crate) fn follow_label(
+    store: &mut Store,
+    from: &str,
+    to: Option<&str>,
+    below: bool,
+) -> Result<()> {
+    let before = list(store)?;
+    let mut after = before.clone();
+    match to {
+        Some(to) => {
+            for f in &mut after {
+                if let Some(new) = labels::renamed(&f.label, from, to) {
+                    f.label = new;
+                }
+            }
+        }
+        None => after.retain(|f| {
+            f.label != from && !(below && labels::renamed(&f.label, from, "").is_some())
+        }),
+    }
+    match after == before {
+        true => Ok(()),
+        false => save(store, &after),
+    }
+}
+
+/// Does what the filters say to those of the new messages `ids` that are in
+/// the Inbox. Returns the threads that changed. The actions wait in the queue.
+pub(crate) fn run(
+    store: &mut Store,
+    acct: AccountId,
+    ids: &[u64],
+    folders: bool,
+) -> Result<Vec<u64>> {
+    let filters = match ids.is_empty() {
+        true => return Ok(Vec::new()),
+        false => list(store)?,
+    };
+    let mut threads = Vec::new();
+    if filters.is_empty() {
+        return Ok(threads);
+    }
+    let mut count = 0;
+    for id in store.with_label(acct, ids, "\\Inbox")? {
+        let Some(mail) = store.headers(acct, id)? else {
+            continue;
+        };
+        let mut does: Vec<(OpKind, Option<&str>)> = Vec::new();
+        for f in filters.iter().filter(|f| f.matches(&mail)) {
+            for (kind, label) in f.does(folders) {
+                // A mail has one folder: that of the first filter.
+                let again = match kind {
+                    OpKind::SetLabel(_) => does.contains(&(kind, label)),
+                    _ => does.iter().any(|(k, _)| *k == kind),
+                };
+                if !again {
+                    does.push((kind, label));
+                }
+            }
+        }
+        if folders && does.iter().any(|(k, _)| *k == OpKind::Move) {
+            does.retain(|(k, _)| *k != OpKind::Archive);
+        }
+        does.sort_by_key(|(k, _)| *k == OpKind::Archive);
+        if !does.is_empty() {
+            count += 1;
+            threads.extend(store.apply_filtered(acct, id, &does)?);
+        }
+    }
+    if count > 0 {
+        tracing::info!(count, "new mail filtered");
+    }
+    threads.sort_unstable();
+    threads.dedup();
+    Ok(threads)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_are_found_whole() {
+        for (text, words) in [
+            ("Anna Berg <anna@x.no>", "anna"),
+            ("Anna Berg <anna@x.no>", "berg <anna"),
+            ("Anna Berg <anna@x.no>", "ANNA@X.NO"),
+            ("anna@x.no", "@x.no"),
+            ("news@mail.example.com", "example.com"),
+            ("Invoice #12: paid", "#12"),
+            ("ISTANBUL'da toplantı", "istanbul"),
+            ("Şirket yemeği", "sirket"),
+            ("anything", ""),
+        ] {
+            assert!(has_words(text, words), "{text} {words}");
+        }
+        for (text, words) in [
+            ("joanna@x.no", "anna"),
+            ("mary.ann@x.no", "ann@x.no"),
+            ("ann@x.no.example", "ann@x.no"),
+            ("Invoices", "invoice"),
+            ("a b", "b a"),
+        ] {
+            assert!(!has_words(text, words), "{text} {words}");
+        }
+    }
+
+    #[test]
+    fn a_filter_needs_a_text_and_an_action() {
+        let f = |from: &str, label: &str, read| Filter {
+            from: from.into(),
+            label: label.into(),
+            read,
+            ..Filter::default()
+        };
+        assert!(f(" ", "Work", true).checked(false).is_err());
+        assert!(f("@", "Work", true).checked(false).is_err());
+        assert!(f("a", " ", false).checked(false).is_err());
+        assert!(f("a", "Inbox", false).checked(false).is_err());
+        let ok = f(" a ", " Work / A", false).checked(false).unwrap();
+        assert_eq!((ok.from.as_str(), ok.label.as_str()), ("a", "Work/A"));
+    }
+}

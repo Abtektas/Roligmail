@@ -18,6 +18,7 @@ pub use outbox::{OutboxId, OutboxRow, Scheduled};
 pub use threads::{Category, InboxMessage, ThreadCursor, ThreadSummary, View};
 
 use crate::blobs::{BlobHash, BlobStore};
+use crate::filters::Headers;
 use crate::gmail::FlagUpdate;
 use crate::mime::{Disposition, ParsedMessage, PartInfo};
 use crate::search::{Place, Query, SearchHit, highlight, normalize, parse_query};
@@ -803,6 +804,25 @@ impl Store {
             }
         }
         Ok(out)
+    }
+
+    /// What a filter looks at in a message.
+    pub(crate) fn headers(&self, acct: AccountId, gm_msgid: u64) -> Result<Option<Headers>> {
+        Ok(self
+            .conn
+            .prepare_cached(
+                "SELECT from_addr, to_json, cc_json, subject FROM messages
+                 WHERE account_id = ?1 AND gm_msgid = ?2",
+            )?
+            .query_row(params![acct, gm_msgid as i64], |r| {
+                let list = |i| Ok::<_, rusqlite::Error>(parse_list(&r.get::<_, String>(i)?));
+                Ok(Headers {
+                    from: r.get(0)?,
+                    to: [list(1)?, list(2)?].concat(),
+                    subject: r.get(3)?,
+                })
+            })
+            .optional()?)
     }
 
     /// Messages whose body is not downloaded yet.

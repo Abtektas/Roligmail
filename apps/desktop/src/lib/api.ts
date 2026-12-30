@@ -26,6 +26,21 @@ export interface Account {
   sendAs?: string[];
 }
 
+/** What happens by itself to new mail in the Inbox. Texts that are empty do not count; the others all have to fit. */
+export interface Filter {
+  /** 0: not saved yet. */
+  id: number;
+  from: string;
+  /** Cc too. */
+  to: string;
+  subject: string;
+  /** At Microsoft a folder; empty: none. */
+  label: string;
+  archive: boolean;
+  read: boolean;
+  star: boolean;
+}
+
 /** What removing an account would lose: subjects of drafts and of mails that wait to be sent, and a number of actions. */
 export interface Unsent {
   drafts: string[];
@@ -647,6 +662,10 @@ export const api = {
   notificationPermission: () => invoke<Permission>('notification_permission'),
   allowedSenders: (account: AccountNo) => invoke<string[]>('allowed_senders', { account }),
   forgetSender: (account: AccountNo, sender: string) => invoke<void>('forget_sender', { account, sender }),
+  filters: (account: AccountNo) => invoke<Filter[]>('filters', { account }),
+  /** Rejects with a sentence. */
+  saveFilter: (account: AccountNo, filter: Filter) => invoke<void>('save_filter', { account, filter }),
+  removeFilter: (account: AccountNo, id: number) => invoke<void>('remove_filter', { account, id }),
   /** Rejects with a sentence. */
   addSendAs: (account: AccountNo, address: string) => invoke<void>('add_send_as', { account, address }),
   removeSendAs: (account: AccountNo, address: string) => invoke<void>('remove_send_as', { account, address }),
