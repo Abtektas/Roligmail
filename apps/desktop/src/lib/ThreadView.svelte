@@ -325,7 +325,7 @@
         </button>
       {/each}
       {#if stars}
-        <button class="tool" title={strings.snooze.set} aria-label={strings.snooze.set} onclick={() => (snoozing = true)}>
+        <button class="tool tag" title={strings.snooze.set} aria-label={strings.snooze.set} onclick={() => (snoozing = true)}>
           <Icon name="clock" />
           <span class="label">{strings.snooze.set}</span>
         </button>
@@ -591,13 +591,24 @@
     display: none;
   }
   /* With room for it, each action says its name. */
-  @container (min-width: 720px) {
+  @container (min-width: 590px) {
     .label {
       display: inline;
     }
   }
   @container (max-width: 639px) {
     .back ~ .tool .label {
+      display: none;
+    }
+  }
+  /* The last ones need more room for it. */
+  @container (max-width: 699px) {
+    .tag .label {
+      display: none;
+    }
+  }
+  @container (max-width: 745px) {
+    .back ~ .tag .label {
       display: none;
     }
   }
