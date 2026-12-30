@@ -84,6 +84,7 @@ pub enum ViewName {
     Primary,
     Promotions,
     Starred,
+    Snoozed,
     Sent,
     All,
     Spam,
@@ -102,6 +103,7 @@ impl TryFrom<String> for ViewName {
             "primary" => ViewName::Primary,
             "promotions" => ViewName::Promotions,
             "starred" => ViewName::Starred,
+            "snoozed" => ViewName::Snoozed,
             "sent" => ViewName::Sent,
             "all" => ViewName::All,
             "spam" => ViewName::Spam,
@@ -117,6 +119,7 @@ impl From<ViewName> for View {
             ViewName::Primary => View::Inbox(Category::Primary),
             ViewName::Promotions => View::Inbox(Category::Promotions),
             ViewName::Starred => View::Starred,
+            ViewName::Snoozed => View::Snoozed,
             ViewName::Sent => View::Sent,
             ViewName::All => View::All,
             ViewName::Spam => View::Spam,
@@ -418,6 +421,8 @@ pub struct Thread {
     pub has_attachments: bool,
     pub starred: bool,
     pub labels: Vec<String>,
+    /// When it comes back to the Inbox.
+    pub snoozed_until: Option<i64>,
 }
 
 impl Thread {
@@ -434,6 +439,7 @@ impl Thread {
             has_attachments: t.has_attachments,
             starred: t.starred,
             labels: t.labels,
+            snoozed_until: t.snoozed_until,
         }
     }
 }

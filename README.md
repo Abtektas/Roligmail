@@ -16,8 +16,11 @@ so reading, searching and moving between messages never waits on the network.
 - Gmail over IMAP, with an app password or Google sign-in (OAuth), and
   Microsoft 365 over Microsoft Graph, with Microsoft Entra ID. Background sync
   and a sync health indicator.
-- Inbox (Primary and Promotions), Starred, Sent, All Mail, Spam and Trash
+- Inbox (Primary and Promotions), Starred, Snoozed, Sent, All Mail, Spam and Trash
   views. The Inbox can show only unread mail.
+- Snoozing: a conversation leaves the Inbox and comes back unread, on top, at the
+  time you choose. The app has to be running then, or it comes back at the next
+  start. Other mail programs show it as archived until then.
 - Gmail's labels: a view for each, and putting them on a conversation, taking them
   off and creating new ones, with undo, and renaming and deleting them. The folders
   of Microsoft 365 are listed in the same place: mail can be moved to them, and they
@@ -113,6 +116,7 @@ Planned features and jobs to pick up are in the roadmap, under
 - Labels with a real account: adding, removing, creating, renaming and deleting one,
   also with letters such as ş or å in its name. The tests ran against a made-up server.
 - Sending at a chosen time, with a real account.
+- Snoozing with a real account.
 - Sending from another address of an account, with one that Gmail knows and one
   that it does not.
 - Moving mail to a folder of Microsoft 365, and making, renaming and deleting

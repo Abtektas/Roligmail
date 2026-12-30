@@ -18,7 +18,7 @@ usage: mailctl <command>
   accounts
   login --client <client_secret.json> [--account <account>]
   sync [--once] [--account <account>]
-  list [--view inbox|promotions|starred|sent|spam|trash|all|label:<name>] [--limit 20] [--account <account>]
+  list [--view inbox|promotions|starred|snoozed|sent|spam|trash|all|label:<name>] [--limit 20] [--account <account>]
   show <thread-id>
   search <query> [--limit 20] [--account <account>]
   health [--account <account>]
@@ -230,6 +230,7 @@ async fn run(args: &[String]) -> std::result::Result<(), Failure> {
                 "inbox" => View::Inbox(Category::Primary),
                 "promotions" => View::Inbox(Category::Promotions),
                 "starred" => View::Starred,
+                "snoozed" => View::Snoozed,
                 "sent" => View::Sent,
                 "spam" => View::Spam,
                 "trash" => View::Trash,

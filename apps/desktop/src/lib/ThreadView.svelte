@@ -25,6 +25,7 @@
   import { strings } from './strings';
   import { showToast } from './toast';
   import { today } from './today';
+  import SnoozeDialog from './SnoozeDialog.svelte';
   import Summary from './Summary.svelte';
   import TranslationBar, { type Shown } from './TranslationBar.svelte';
   import type { PaletteItem } from './Palette.svelte';
@@ -120,6 +121,7 @@
     return [
       ...answers,
       ...(shown && stars ? [starItem(shown)] : []),
+      ...(stars ? [item('snooze', strings.snooze.set, () => (snoozing = true))] : []),
       ...(labelled ? [item('label', strings.labels.set, () => (labelling = true))] : []),
       ...(movable ? [item('move', strings.folders.move, () => (moving = true))] : []),
       ...(shown ? [item('filter', strings.prefs.filters.like, () => filterLike(accountOf(shownThread), shown))] : []),
@@ -161,6 +163,7 @@
     confirmLink = null;
     labelling = false;
     moving = false;
+    snoozing = false;
     left = false;
     untrack(() => scroller && (scroller.scrollTop = 0));
     api.getThread(id).then((t) => {
@@ -236,6 +239,7 @@
   let labelling = $state(false);
   const movable = $derived(stars && canMove(thrid));
   let moving = $state(false);
+  let snoozing = $state(false);
   /** It is gone, but a reply is open. */
   let left = $state(false);
 
@@ -320,6 +324,12 @@
           <span class="label">{strings.actionTips[a]}</span>
         </button>
       {/each}
+      {#if stars}
+        <button class="tool tag" title={strings.snooze.set} aria-label={strings.snooze.set} onclick={() => (snoozing = true)}>
+          <Icon name="clock" />
+          <span class="label">{strings.snooze.set}</span>
+        </button>
+      {/if}
       {#if movable}
         <button class="tool tag" title={strings.folders.move} aria-label={strings.folders.move} onclick={() => (moving = true)}>
           <Icon name="folder" />
@@ -513,6 +523,10 @@
   <FolderPicker {thrid} subject={thread?.subject || strings.noSubject} onmoved={(id) => id === thrid && onclose()} onclose={() => (moving = false)} />
 {/if}
 
+{#if snoozing}
+  <SnoozeDialog {thrid} onsnoozed={(id) => id === thrid && onclose()} onclose={() => (snoozing = false)} />
+{/if}
+
 {#if labelling}
   <LabelPicker {thrid} subject={thread?.subject || strings.noSubject} onclose={() => (labelling = false)} />
 {/if}
@@ -584,6 +598,17 @@
   }
   @container (max-width: 639px) {
     .back ~ .tool .label {
+      display: none;
+    }
+  }
+  /* The last ones need more room for it. */
+  @container (max-width: 699px) {
+    .tag .label {
+      display: none;
+    }
+  }
+  @container (max-width: 745px) {
+    .back ~ .tag .label {
       display: none;
     }
   }

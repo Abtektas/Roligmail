@@ -73,7 +73,7 @@ export interface Health {
 /** Why the last sync attempt failed; `null` once one succeeds. */
 export type SyncProblem = { kind: 'signed_out' } | { kind: 'keychain'; detail: string } | { kind: 'failed'; detail: string };
 
-export type Folder = 'primary' | 'promotions' | 'starred' | 'sent' | 'all' | 'spam' | 'trash';
+export type Folder = 'primary' | 'promotions' | 'starred' | 'snoozed' | 'sent' | 'all' | 'spam' | 'trash';
 /** A label of the user, by its full name (`a/b`). */
 export type LabelView = `label:${string}`;
 export type View = Folder | LabelView;
@@ -315,6 +315,8 @@ export interface Thread {
   starred: boolean;
   /** Those of the user. */
   labels: string[];
+  /** When it comes back to the Inbox. */
+  snoozedUntil?: number | null;
 }
 
 export interface Cursor {
@@ -599,6 +601,8 @@ export const api = {
   /** Its mail stays. A folder goes to Trash with its mail. */
   deleteLabel: (account: AccountNo, label: string) => invoke<void>('delete_label', { account, label }),
   /** On the whole conversation. A new name makes the label. Returns the token for `undo`. */
+  /** `null` takes it back. */
+  snooze: (thrid: Id, until: number | null) => invoke<void>('snooze', { thrid, until }),
   setLabel: (thrid: Id, label: string, on: boolean) => invoke<Id[]>('set_label', { thrid, label, on }),
   undo: (token: Id[]) => invoke<void>('undo', { token }),
   markRead: (thrid: Id) => invoke<void>('mark_read', { thrid }),

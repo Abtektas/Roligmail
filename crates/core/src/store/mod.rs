@@ -7,6 +7,7 @@ mod drafts;
 mod migrations;
 mod ops;
 mod outbox;
+mod snooze;
 mod summaries;
 mod threads;
 mod translations;
@@ -15,6 +16,7 @@ pub use certs::KnownCert;
 pub use draft_sync::{DraftMessage, LinkedDraft, PendingUpload, RemoteDraft, TrashDue};
 pub use ops::*;
 pub use outbox::{OutboxId, OutboxRow, Scheduled};
+pub use snooze::Woken;
 pub use threads::{Category, InboxMessage, ThreadCursor, ThreadSummary, View};
 
 use crate::blobs::{BlobHash, BlobStore};

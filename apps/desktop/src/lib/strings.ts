@@ -89,6 +89,7 @@ export const strings = {
     primary: 'Primary',
     promotions: 'Promotions',
     starred: 'Starred',
+    snoozed: 'Snoozed',
     sent: 'Sent',
     all: 'All Mail',
     spam: 'Spam',
@@ -599,6 +600,15 @@ export const strings = {
   sending: 'Sending…',
   sendingUndo: 'Sending…',
   alreadySent: 'Already sent.',
+  snooze: {
+    set: 'Snooze…',
+    title: 'Snooze until',
+    button: 'Snooze',
+    note: 'It leaves the Inbox and comes back unread then, or the next time Roligmail runs.',
+    done: (when: string) => `Snoozed. Back in the Inbox: ${when}.`,
+    stop: 'Stop snoozing',
+    failed: "Couldn't snooze this conversation.",
+  },
   sendLater: {
     title: 'Send later',
     evening: 'This evening',

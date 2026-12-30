@@ -2,6 +2,8 @@
 //! holds and what the app shows must end up the same, and no mail may go out
 //! twice.
 
+mod common;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use mail_parser_lite::header;
@@ -892,6 +894,28 @@ async fn folders_are_made_renamed_and_deleted() {
     trash.sort();
     assert_eq!(trash, ["list", "plan"]);
     assert_eq!(e.inbox(), ["new"]);
+}
+
+#[tokio::test]
+async fn a_snoozed_mail_waits_in_the_archive() {
+    let e = env().await;
+    let id = e.mail("inbox", "plan");
+    e.sync().await;
+    let thrid = e.list(View::Inbox(Category::Primary))[0].thrid;
+    let now = common::now();
+    e.svc.snooze(thrid, now + 3600).unwrap();
+    e.sync().await;
+    assert_eq!(e.folder_of(&id), "archive");
+    assert!(e.inbox().is_empty());
+    assert_eq!(e.subjects(View::Snoozed), ["plan"]);
+    let mut store = Store::open(&e.svc.db_path()).unwrap();
+    store
+        .wake_snoozed(e.svc.account(), true, now + 3601)
+        .unwrap();
+    assert_eq!(e.inbox(), ["plan"]);
+    e.sync().await;
+    assert_eq!(e.folder_of(&id), "inbox");
+    assert_eq!(e.server.state().messages[&id].json["isRead"], false);
 }
 
 #[tokio::test]

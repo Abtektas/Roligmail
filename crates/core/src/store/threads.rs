@@ -1,7 +1,7 @@
 //! The `threads` table: a per-thread summary cache of `messages`, kept in
 //! step inside the same transaction, so the list view reads one table.
 
-use crate::store::Sender;
+use crate::store::{Sender, snooze};
 use crate::{AccountId, Result};
 use rusqlite::types::Value;
 use rusqlite::{Connection, Transaction, params, params_from_iter};
@@ -22,6 +22,8 @@ pub enum View {
     Inbox(Category),
     Label(String),
     Starred,
+    /// Out of the Inbox until a time that the user chose.
+    Snoozed,
     Sent,
     Spam,
     Trash,
@@ -56,6 +58,8 @@ pub struct ThreadSummary {
     pub starred: bool,
     /// The user's labels on its messages in All Mail.
     pub labels: Vec<String>,
+    /// When it comes back to the Inbox.
+    pub snoozed_until: Option<i64>,
 }
 
 /// What a notification needs to know about a new Inbox message.
@@ -79,7 +83,10 @@ pub(super) fn refresh(tx: &Transaction, acct: AccountId, thrid: i64) -> Result<(
     tx.execute(
         r#"INSERT INTO threads (id, account_id, last_date, subject, participants,
                                unread_count, message_count, label_mask)
-           SELECT ?2, ?1, max(internal_date),
+           SELECT ?2, ?1,
+             -- One that was snoozed is as new as its return.
+             max(max(internal_date), coalesce(
+                 (SELECT json_extract(value, '$."' || ?2 || '"') FROM kv WHERE key = ?3), 0)),
              (SELECT subject FROM messages WHERE account_id = ?1 AND gm_thrid = ?2
               ORDER BY internal_date, id LIMIT 1),
              (SELECT coalesce(group_concat(from_addr, ', '), '') FROM
@@ -94,7 +101,7 @@ pub(super) fn refresh(tx: &Transaction, acct: AccountId, thrid: i64) -> Result<(
               WHERE m.account_id = ?1 AND m.gm_thrid = ?2)
            FROM messages WHERE account_id = ?1 AND gm_thrid = ?2
            HAVING count(*) > 0"#,
-        params![acct, thrid],
+        params![acct, thrid, snooze::BACK],
     )?;
     Ok(())
 }
@@ -149,6 +156,20 @@ fn view_cond(view: &View, args: &mut Vec<Value>) -> String {
               AND (m.flags & 2) <> 0 AND +{}",
             in_folder("\\All")
         ),
+        View::Snoozed => {
+            args.push(Value::Text(snooze::WAITING.into()));
+            format!(
+                r"m.gm_thrid IN (SELECT json_extract(s.value, '$.thrid')
+                                 FROM kv, json_each(kv.value) s WHERE kv.key = ?)
+                  AND NOT EXISTS (SELECT 1 FROM messages i
+                                  JOIN message_labels il ON il.message_id = i.id
+                                  JOIN labels ON labels.id = il.label_id
+                                  WHERE i.account_id = m.account_id AND i.gm_thrid = m.gm_thrid
+                                    AND labels.name = '\Inbox')
+                  AND {}",
+                in_folder("\\All")
+            )
+        }
         View::Spam => in_folder("\\Junk"),
         View::Trash => in_folder("\\Trash"),
         View::All => in_folder("\\All"),
@@ -200,7 +221,7 @@ pub(super) fn list(
     let mut args: Vec<Value> = vec![Value::Integer(acct)];
     let matches = if matches!(
         view,
-        View::Label(_) | View::Starred | View::Spam | View::Trash
+        View::Label(_) | View::Starred | View::Snoozed | View::Spam | View::Trash
     ) {
         // Few threads match: collect them first. Asking every thread in turn
         // reads the whole mailbox when there are fewer than `limit`. So does
@@ -266,9 +287,11 @@ pub(super) fn list(
          ORDER BY t.last_date DESC, t.id DESC
          LIMIT ?"
     );
+    let snoozed = snooze::times(conn)?;
     let mut stmt = conn.prepare_cached(&sql)?;
     let rows = stmt.query_map(params_from_iter(args), |r| {
         Ok(ThreadSummary {
+            snoozed_until: snoozed.get(&r.get(0)?).copied(),
             thrid: r.get::<_, i64>(0)? as u64,
             last_date: r.get(1)?,
             subject: r.get(2)?,

@@ -344,6 +344,7 @@ where
                             self.cfg
                                 .shallow_every
                                 .min(self.until_next_send())
+                                .min(self.until_next_snoozed())
                                 .min(recheck.unwrap_or(FOREVER))
                         };
                         match self.wait(pause, true).await {
@@ -421,6 +422,7 @@ where
                     || send_at.is_some_and(|at| unix_now() >= at)
             }
         };
+        self.wake_snoozed()?;
         // User actions first: the pass below must not look at stale server
         // state for messages the user already moved.
         let sent = ops::drain(conn, &mut self.store, self.acct, &self.bus, unix_now()).await?;
@@ -521,6 +523,20 @@ where
         Ok(pulled.more)
     }
 
+    /// Brings snoozed mail back, and tells about it like about new mail.
+    fn wake_snoozed(&mut self) -> Result<()> {
+        let folders = provider(&self.store)? == Provider::Microsoft;
+        let back = self.store.wake_snoozed(self.acct, folders, unix_now())?;
+        if !back.threads.is_empty() {
+            self.bus.emit(CoreEvent::ThreadsChanged(back.threads));
+        }
+        if !back.messages.is_empty() {
+            tracing::info!(count = back.messages.len(), "snoozed mail is back");
+            self.bus.emit(CoreEvent::NewMail(back.messages));
+        }
+        Ok(())
+    }
+
     /// The filters come first: mail that they archive is not announced.
     async fn filter_and_publish(&mut self, conn: &mut S, report: &SyncReport) -> Result<()> {
         let folders = provider(&self.store)? == Provider::Microsoft;
@@ -587,8 +603,13 @@ where
                 }
             }
         }
+        // Mail that is here needs no connection to come back.
+        if let Err(e) = self.wake_snoozed() {
+            tracing::warn!(class = e.class(), "snoozed mail not looked at");
+        }
         self.emit_status();
-        match self.wait(next_backoff(backoff), false).await {
+        let pause = next_backoff(backoff).min(self.until_next_snoozed());
+        match self.wait(pause, false).await {
             Woke::Shutdown => return false,
             // The network may need a few seconds after a system wake.
             Woke::Wake => *backoff = BACKOFF_MIN,
@@ -639,6 +660,14 @@ where
     /// clock has not reached yet cannot spin the loop.
     fn until_next_send(&self) -> Duration {
         match self.store.next_send_at(self.acct) {
+            Ok(Some(at)) => Duration::from_secs((at - unix_now()).max(1) as u64),
+            _ => FOREVER,
+        }
+    }
+
+    /// The same for a snoozed conversation.
+    fn until_next_snoozed(&self) -> Duration {
+        match self.store.next_snoozed_at() {
             Ok(Some(at)) => Duration::from_secs((at - unix_now()).max(1) as u64),
             _ => FOREVER,
         }

@@ -68,3 +68,10 @@ pub fn meta(msgid: u64, thrid: u64, date: i64, flags: Flags, labels: &[&str]) ->
         bodystructure: None,
     }
 }
+
+/// Unix seconds.
+#[allow(dead_code)]
+pub fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.unwrap().as_secs() as i64
+}

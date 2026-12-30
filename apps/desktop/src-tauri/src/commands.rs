@@ -431,6 +431,18 @@ pub fn set_label(
     Ok(ops.into_iter().map(op).collect())
 }
 
+/// Takes a conversation out of the Inbox until `until`; without it, takes that
+/// back.
+#[tauri::command]
+pub fn snooze(state: State<'_, AppState>, thrid: MailId, until: Option<i64>) -> CmdResult<()> {
+    let (svc, id) = of(&state, thrid)?;
+    match until {
+        Some(at) => svc.snooze(id, at),
+        None => svc.unsnooze(id),
+    }
+    .map_err(err)
+}
+
 /// The folders of a Microsoft 365 account that mail can be moved to.
 #[tauri::command]
 pub async fn folders(state: State<'_, AppState>, account: AccountNo) -> CmdResult<Vec<String>> {
