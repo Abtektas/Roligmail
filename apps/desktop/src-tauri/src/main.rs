@@ -249,6 +249,7 @@ fn main() {
             preferences::forget_sender,
             preferences::filters,
             preferences::save_filter,
+            preferences::run_filter,
             preferences::remove_filter,
             preferences::add_send_as,
             preferences::remove_send_as,

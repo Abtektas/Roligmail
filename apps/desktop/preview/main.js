@@ -142,6 +142,7 @@ Object.assign(api, {
     const all = filters[number] ?? [];
     filters[number] = filter.id ? all.map((f) => (f.id === filter.id ? filter : f)) : [...all, { ...filter, id: all.length + 1 }];
   },
+  runFilter: async () => [['1'], 3],
   removeFilter: async (number, id) => void (filters[number] = filters[number].filter((f) => f.id !== id)),
   addSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: [...(a.sendAs ?? []), address] } : a))),
   removeSendAs: async (number, address) => void (accounts = accounts.map((a) => (a.number === number ? { ...a, sendAs: a.sendAs.filter((s) => s !== address) } : a))),

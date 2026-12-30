@@ -665,6 +665,8 @@ export const api = {
   filters: (account: AccountNo) => invoke<Filter[]>('filters', { account }),
   /** Rejects with a sentence. */
   saveFilter: (account: AccountNo, filter: Filter) => invoke<void>('save_filter', { account, filter }),
+  /** On the mail that is in the Inbox already. Returns the token for `undo` and how many mails changed. */
+  runFilter: (account: AccountNo, id: number) => invoke<[Id[], number]>('run_filter', { account, id }),
   removeFilter: (account: AccountNo, id: number) => invoke<void>('remove_filter', { account, id }),
   /** Rejects with a sentence. */
   addSendAs: (account: AccountNo, address: string) => invoke<void>('add_send_as', { account, address }),

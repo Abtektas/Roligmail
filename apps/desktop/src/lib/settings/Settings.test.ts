@@ -17,7 +17,9 @@ import { accounts, signingIn } from '../accounts';
 import { emptyDraft } from '../compose';
 import { composer, openComposer } from '../composeStore';
 import ConfirmDialog from '../ConfirmDialog.svelte';
+import { newFilter } from '../newFilter';
 import { strings } from '../strings';
+import { toastState } from '../toast';
 import { newVersion, updating } from '../updates';
 import Settings from './Settings.svelte';
 import { defaults } from './testSettings';
@@ -201,6 +203,16 @@ test('a_filter_is_made_changed_and_removed', async () => {
   expect(screen.getByText(`${words.then.label('Shops')}, ${words.archive}`)).toBeTruthy();
 
   const name = words.when([[words.from, 'news']]);
+  const use = vi.spyOn(api, 'runFilter').mockResolvedValueOnce([['1-9'], 2]).mockResolvedValue([[], 0]);
+  const sort = async () => {
+    await fireEvent.click(screen.getByRole('button', { name: `${words.sort}: ${name}` }));
+    await flush();
+    return get(toastState);
+  };
+  expect(await sort()).toMatchObject({ text: words.sorted(2), token: ['1-9'] });
+  expect(await sort()).toMatchObject({ text: words.nothing, token: null });
+  expect(use).toHaveBeenCalledWith(1, 1);
+
   await fireEvent.click(screen.getByRole('button', { name: `${words.edit}: ${name}` }));
   await fireEvent.click(field(words.read));
   await submit();
@@ -210,6 +222,15 @@ test('a_filter_is_made_changed_and_removed', async () => {
   await flush();
   expect(remove).toHaveBeenCalledExactlyOnceWith(1, 1);
   expect(screen.getByText(words.none)).toBeTruthy();
+});
+
+test('a_filter_can_start_from_a_mail', async () => {
+  vi.spyOn(api, 'filters').mockResolvedValue([]);
+  vi.spyOn(api, 'labels').mockResolvedValue([]);
+  newFilter.set({ account: 1, from: 'news@shop.example' });
+  await open('filters');
+  const from = screen.getByLabelText<HTMLInputElement>(text.filters.from);
+  expect([from.value, document.activeElement, get(newFilter)]).toEqual(['news@shop.example', from, null]);
 });
 
 test('a_filter_at_microsoft_moves_to_a_folder_that_is_made_first', async () => {

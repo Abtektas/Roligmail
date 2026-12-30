@@ -40,6 +40,7 @@
   import ConfirmDialog, { confirm } from './lib/ConfirmDialog.svelte';
   import RenameLabel from './lib/RenameLabel.svelte';
   import { labelsOf, reason, wording } from './lib/labels';
+  import { newFilter } from './lib/newFilter';
   import PinDialog from './lib/PinDialog.svelte';
   import ModelDialog from './lib/ModelDialog.svelte';
   import ComposeHost from './lib/ComposeHost.svelte';
@@ -150,6 +151,10 @@
     peek = false;
     clearSearch();
   }
+
+  $effect(() => {
+    if ($newFilter) untrack(() => show('settings'));
+  });
 
   /** Diagnostics or Settings show where a mail would. */
   const side = $derived(page === 'diagnostics' || page === 'settings');

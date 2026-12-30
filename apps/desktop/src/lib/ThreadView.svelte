@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { typingIn } from './keys';
   import { appearance } from './appearance';
-  import { api, type ActionName, type BodyInfo, type Id, type Message, type Scope, type ThreadDetail } from './api';
+  import { accountOf, api, type ActionName, type BodyInfo, type Id, type Message, type Scope, type ThreadDetail } from './api';
   import { performReporting, reportActionError, toolbarActions } from './actions';
   import { ACTION_ICONS } from './actionIcons';
   import { formatFullDate, formatListDate, senderName, senderNames } from './format';
@@ -13,6 +13,7 @@
   import FolderPicker from './FolderPicker.svelte';
   import LabelPicker from './LabelPicker.svelte';
   import { canLabel, canMove, setLabel } from './labels';
+  import { filterLike } from './newFilter';
   import LinkDialog from './LinkDialog.svelte';
   import ReplyBox from './ReplyBox.svelte';
   import SecurityBar from './SecurityBar.svelte';
@@ -118,6 +119,7 @@
       ...(shown && stars ? [starItem(shown)] : []),
       ...(labelled ? [item('label', strings.labels.set, () => (labelling = true))] : []),
       ...(movable ? [item('move', strings.folders.move, () => (moving = true))] : []),
+      ...(shown ? [item('filter', strings.prefs.filters.like, () => filterLike(accountOf(shownThread), shown))] : []),
       ...toolbarActions(scope ?? thread.scope).map((a) => item(a, strings.actionTips[a], () => void act(a))),
     ];
   }
