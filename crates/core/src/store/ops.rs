@@ -986,6 +986,9 @@ impl Store {
         }
         tx.commit()?;
         self.undo_log.retain(|e| e.acct != acct);
+        let new = |l: String| labels::renamed(&l, from, to).unwrap_or(l);
+        let names: Vec<String> = self.server_labels()?.into_iter().map(new).collect();
+        self.save_server_labels(&names)?;
         Ok(())
     }
 
@@ -997,6 +1000,9 @@ impl Store {
             params![acct, name],
         )?;
         self.undo_log.retain(|e| e.acct != acct);
+        let mut names = self.server_labels()?;
+        names.retain(|l| l != name);
+        self.save_server_labels(&names)?;
         Ok(())
     }
 

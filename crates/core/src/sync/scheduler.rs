@@ -49,6 +49,8 @@ pub const LAST_SYNC_KEY: &str = "last_sync_ok";
 
 /// How long a failed action stays in the queue table.
 const FAILED_OP_KEEP_SECS: i64 = 30 * 24 * 3600;
+/// A label that has mail shows with the mail; this is for the others.
+const LABELS_EVERY: Duration = Duration::from_secs(15 * 60);
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(300);
 /// Extra passes after a send. A mail to oneself can show up in All Mail
@@ -190,6 +192,7 @@ impl Scheduler {
             connected: false,
             warned: false,
             problem: None,
+            next_labels: now,
             next_deep: now,
             deep: None,
             after_send: AFTER_SEND.len(),
@@ -275,6 +278,8 @@ struct Worker<C> {
     warned: bool,
     /// Why the last attempt failed, until a pass succeeds.
     problem: Option<SyncProblem>,
+    /// When to ask the server for its list of labels again.
+    next_labels: Instant,
     next_deep: Instant,
     /// Where an unfinished deep reconcile goes on.
     deep: Option<ReconcileCursor>,
@@ -432,6 +437,12 @@ where
         self.filter_and_publish(conn, &report).await?;
         let report = incremental::shallow(conn, &mut self.store, self.acct).await?;
         self.filter_and_publish(conn, &report).await?;
+        if Instant::now() >= self.next_labels {
+            self.next_labels = Instant::now() + LABELS_EVERY;
+            if incremental::labels(conn, &mut self.store).await? {
+                self.bus.emit(CoreEvent::ThreadsChanged(Vec::new()));
+            }
+        }
         self.store.remove_unused_blobs(&self.blobs)?;
         let mut more_drafts = false;
         if initial_done {

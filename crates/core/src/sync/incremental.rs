@@ -9,7 +9,18 @@
 use super::initial::{self, DEFAULT_WINDOW};
 use crate::gmail::{ImapOps, SpecialUse};
 use crate::store::{FolderState, Store};
-use crate::{AccountId, FolderId, Result};
+use crate::{AccountId, CoreError, FolderId, Result};
+
+/// Reads the names of the labels, also those without mail. Returns whether
+/// they changed.
+pub async fn labels(conn: &mut impl ImapOps, store: &mut Store) -> Result<bool> {
+    match conn.folder_names().await {
+        Ok(names) => store.save_server_labels(&names),
+        // The rest of the sync does not need them.
+        Err(CoreError::Rejected(_)) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
 
 /// Largest UID range per `CHANGEDSINCE` fetch.
 const CHANGED_CHUNK: u32 = 10_000;

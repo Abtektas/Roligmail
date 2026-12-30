@@ -6,7 +6,7 @@
 use crate::gmail::{FlagUpdate, Idle, IdleOutcome, ImapOps, SelectInfo, SpecialUse};
 use crate::store::{Flags, MessageMeta};
 use crate::{CoreError, Result};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -31,6 +31,8 @@ impl Folder {
 #[derive(Default)]
 struct Server {
     folders: HashMap<SpecialUse, Folder>,
+    /// Labels that it lists; one on a message does not have to be here.
+    labels: BTreeSet<String>,
     modseq: u64,
     categories: HashMap<u32, String>,
     raw: HashMap<u32, Vec<u8>>,
@@ -205,6 +207,11 @@ impl FakeImap {
     pub fn add_to(&mut self, folder: SpecialUse, meta: MessageMeta) {
         self.lock().add_to(folder, meta);
         self.changed();
+    }
+
+    /// A label that was made in Gmail and has no mail.
+    pub fn add_label(&mut self, name: &str) {
+        self.lock().labels.insert(name.to_owned());
     }
 
     /// Replaces the labels of an All Mail message and bumps its MODSEQ.
@@ -623,11 +630,14 @@ impl ImapOps for FakeImap {
     }
 
     async fn create_label(&mut self, name: &str) -> Result<()> {
-        self.lock().write_tick("CREATE", format!("CREATE {name}"))
+        let mut s = self.lock();
+        s.write_tick("CREATE", format!("CREATE {name}"))?;
+        s.labels.insert(name.to_owned());
+        Ok(())
     }
 
     async fn folder_names(&mut self) -> Result<Vec<String>> {
-        Err(CoreError::Refused("Gmail has labels, no folders".into()))
+        Ok(self.lock().labels.iter().cloned().collect())
     }
 
     async fn move_to_folder(&mut self, _: &[u32], _: &str) -> Result<Vec<u32>> {
@@ -637,6 +647,8 @@ impl ImapOps for FakeImap {
     async fn rename_label(&mut self, from: &str, to: &str) -> Result<()> {
         let mut s = self.lock();
         s.write_tick("RENAME", format!("RENAME {from} {to}"))?;
+        let new = |l: String| crate::gmail::labels::renamed(&l, from, to).unwrap_or(l);
+        s.labels = std::mem::take(&mut s.labels).into_iter().map(new).collect();
         for m in s.folders.values_mut().flat_map(|f| f.msgs.values_mut()) {
             for l in &mut m.labels {
                 if let Some(new) = crate::gmail::labels::renamed(l, from, to) {
@@ -650,6 +662,7 @@ impl ImapOps for FakeImap {
     async fn delete_label(&mut self, name: &str) -> Result<()> {
         let mut s = self.lock();
         s.write_tick("DELETE", format!("DELETE {name}"))?;
+        s.labels.remove(name);
         for m in s.folders.values_mut().flat_map(|f| f.msgs.values_mut()) {
             m.labels.retain(|l| l != name);
         }

@@ -576,7 +576,7 @@ export const api = {
   getThread: (thrid: Id) => invoke<ThreadDetail>('get_thread', { thrid }),
   star: (msgid: Id, on: boolean) => invoke<void>('star', { msgid, on }),
   act: (thrid: Id, scope: Scope, action: ActionName) => invoke<Id[]>('act', { thrid, scope, action }),
-  /** The user's labels that have mail, sorted. */
+  /** The user's labels, sorted. */
   labels: (account: AccountNo = shown) => invoke<string[]>('labels', { account }),
   /** Where mail of a Microsoft account can go, besides the Inbox. */
   folders: (account: AccountNo) => invoke<string[]>('folders', { account }),

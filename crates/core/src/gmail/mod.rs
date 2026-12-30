@@ -103,8 +103,8 @@ pub trait ImapOps {
     /// Deletes a label. Its mail stays, and so do the labels below it. A folder
     /// of Microsoft 365 goes to Trash, with all that is in it.
     fn delete_label(&mut self, name: &str) -> impl Future<Output = Result<()>> + Send;
-    /// The folders of the user, by the names of their labels. Only Microsoft 365
-    /// has them.
+    /// The labels of the user; at Microsoft 365 the folders, by the names of
+    /// their labels. Also those without mail.
     fn folder_names(&mut self) -> impl Future<Output = Result<Vec<String>>> + Send;
     /// Puts messages in the folder with this label: `\Inbox`, `\Sent`, one of
     /// [`ImapOps::folder_names`], or the archive if it is empty. Returns the UIDs
