@@ -39,7 +39,7 @@
   import UpdateBanner from './lib/UpdateBanner.svelte';
   import ConfirmDialog, { confirm } from './lib/ConfirmDialog.svelte';
   import RenameLabel from './lib/RenameLabel.svelte';
-  import { reason } from './lib/labels';
+  import { reason, wording } from './lib/labels';
   import PinDialog from './lib/PinDialog.svelte';
   import ModelDialog from './lib/ModelDialog.svelte';
   import ComposeHost from './lib/ComposeHost.svelte';
@@ -184,11 +184,12 @@
     show('list');
   }
 
+  const labelText = $derived(wording(account?.labels ?? true));
   const labelItems = () =>
-    labels.map((name) => ({ id: `go-label-${name}`, title: name, hint: strings.labels.show, run: () => goTo(labelView(name)) }));
+    labels.map((name) => ({ id: `go-label-${name}`, title: name, hint: labelText.show, run: () => goTo(labelView(name)) }));
   /** The label that gets a new name. */
   let renaming = $state<string | null>(null);
-  const canChange = $derived(!all && !!account?.labels);
+  const canChange = $derived(!all && !!account);
 
   function renamed(from: string, to: string) {
     renaming = null;
@@ -199,8 +200,8 @@
   }
 
   async function deleteLabel(name: string) {
-    const text = strings.labels;
-    const at = account!.number;
+    const text = labelText;
+    const { number: at, labels: stays } = account!;
     if (!(await confirm({ title: text.deleteTitle(name), body: text.deleteBody, ok: strings.delete }))) return;
     try {
       await api.deleteLabel(at, name);
@@ -208,8 +209,11 @@
       return showToast(text.deleteFailed(name, reason(e)), null);
     }
     showToast(text.deleted(name), null);
+    // The mail of a folder went to Trash.
+    if (!stays) void api.syncNow(at).catch(() => {});
     if (at !== account?.number) return;
-    if (labelOf(view) === name) goTo('primary');
+    const now = labelOf(view);
+    if (now === name || (!stays && now?.startsWith(`${name}/`))) goTo('primary');
     changed++;
     void refresh();
   }
@@ -219,8 +223,8 @@
     const name = labelOf(view);
     if (!name || !canChange || page !== 'list') return [];
     return [
-      { id: 'rename-label', title: strings.labels.renameNamed(name), run: () => (renaming = name) },
-      { id: 'delete-label', title: strings.labels.deleteNamed(name), run: () => void deleteLabel(name) },
+      { id: 'rename-label', title: labelText.renameNamed(name), run: () => (renaming = name) },
+      { id: 'delete-label', title: labelText.deleteNamed(name), run: () => void deleteLabel(name) },
     ];
   };
 
@@ -544,12 +548,12 @@
 {/if}
 
 {#if choosing}
-  <Palette items={labelItems()} title={strings.labels.title} placeholder={strings.labels.showTitle} none={strings.labels.none} onclose={() => (choosing = false)} />
+  <Palette items={labelItems()} title={labelText.title} placeholder={labelText.showTitle} none={labelText.none} onclose={() => (choosing = false)} />
 {/if}
 
 {#if renaming && account}
   {const name = $derived(renaming)}
-  <RenameLabel account={account.number} {name} ondone={(to) => renamed(name, to)} onclose={() => (renaming = null)} />
+  <RenameLabel account={account.number} labels={account.labels} {name} ondone={(to) => renamed(name, to)} onclose={() => (renaming = null)} />
 {/if}
 
 <CommandHost />

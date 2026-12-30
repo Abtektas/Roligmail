@@ -177,6 +177,7 @@ fn main() {
             commands::labels,
             commands::set_label,
             commands::folders,
+            commands::create_folder,
             commands::move_to_folder,
             commands::rename_label,
             commands::delete_label,

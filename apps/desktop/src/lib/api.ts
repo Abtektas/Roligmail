@@ -563,11 +563,13 @@ export const api = {
   labels: (account: AccountNo = shown) => invoke<string[]>('labels', { account }),
   /** Where mail of a Microsoft account can go, besides the Inbox. */
   folders: (account: AccountNo) => invoke<string[]>('folders', { account }),
+  /** Also makes those above it that are missing. Returns its name in `folders`. */
+  createFolder: (account: AccountNo, name: string) => invoke<string>('create_folder', { account, name }),
   /** `\\Inbox` or one of `folders`. Returns the token for `undo`. */
   moveToFolder: (thrid: Id, folder: string) => invoke<Id[]>('move_to_folder', { thrid, folder }),
   /** Also the labels below it. Returns the name as it is now. */
   renameLabel: (account: AccountNo, from: string, to: string) => invoke<string>('rename_label', { account, from, to }),
-  /** Its mail stays. */
+  /** Its mail stays. A folder goes to Trash with its mail. */
   deleteLabel: (account: AccountNo, label: string) => invoke<void>('delete_label', { account, label }),
   /** On the whole conversation. A new name makes the label. Returns the token for `undo`. */
   setLabel: (thrid: Id, label: string, on: boolean) => invoke<Id[]>('set_label', { thrid, label, on }),

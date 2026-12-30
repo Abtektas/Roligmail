@@ -71,6 +71,7 @@ const threads = (account) =>
     };
   });
 
+let folders = ['Archive 2025', 'Projects', 'Projects/Alpha'];
 // In the address: labels=<how many more>.
 const labelled = { '1-1': ['Club'], '1-2': ['Club/Boats', 'Money'], '1-4': ['Books to read this winter, or next summer'], '2-1': ['Archive 2025'] };
 for (let i = 0; i < Number(q.get('labels') ?? 0); i++) (labelled['1-6'] ??= []).push(`Label ${i + 1}`);
@@ -146,7 +147,11 @@ Object.assign(api, {
     labelled[id] = (labelled[id] ?? []).filter((l) => l !== name).concat(on ? [name] : []);
     return ['1'];
   },
-  folders: async () => ['Archive 2025', 'Projects', 'Projects/Alpha'],
+  folders: async () => folders,
+  createFolder: async (account, name) => {
+    folders = [...folders, name].sort();
+    return name;
+  },
   moveToFolder: async (id, folder) => {
     labelled[id] = folder.startsWith('\\') ? [] : [folder];
     return ['1'];

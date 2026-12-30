@@ -230,6 +230,17 @@ impl Folders {
             .unwrap_or(SpecialUse::All)
     }
 
+    /// With the names of the folders above it.
+    fn full_name(&self, id: &str) -> String {
+        let mut names: Vec<&str> = self
+            .path(id)
+            .filter_map(|f| self.all.get(f).map(|f| f.0.as_str()))
+            .collect();
+        names.reverse();
+        // A backslash at the start is for the labels of the system.
+        names.join("/").trim_start_matches('\\').to_owned()
+    }
+
     /// The labels Gmail would show for a message in this folder.
     fn labels(&self, id: &str, json: &Map<String, Value>) -> Vec<String> {
         let mut out = Vec::new();
@@ -239,13 +250,7 @@ impl Folders {
                 Some("sentitems") if !is_draft(json) => out.push("\\Sent".to_owned()),
                 Some(_) => {}
                 None => {
-                    let mut names: Vec<&str> = self
-                        .path(id)
-                        .filter_map(|f| self.all.get(f).map(|f| f.0.as_str()))
-                        .collect();
-                    names.reverse();
-                    // A backslash at the start is for the labels above.
-                    let name = names.join("/").trim_start_matches('\\').to_owned();
+                    let name = self.full_name(id);
                     if !name.is_empty() {
                         out.push(name);
                     }
@@ -260,6 +265,25 @@ impl Folders {
         }
         out
     }
+}
+
+/// What of `name` comes after the folder `above`; empty if that is it.
+fn below<'a>(name: &'a str, above: &str) -> Option<&'a str> {
+    if above.is_empty() {
+        return None;
+    }
+    let mut rest = name.chars();
+    for a in above.chars() {
+        let same = rest.next()?.to_lowercase().eq(a.to_lowercase());
+        if !same {
+            return None;
+        }
+    }
+    let rest = rest.as_str();
+    if rest.is_empty() {
+        return Some(rest);
+    }
+    rest.strip_prefix('/')
 }
 
 fn state(db: &Connection, key: &str) -> Result<Option<String>> {
@@ -368,6 +392,7 @@ impl Mirror {
     /// Takes over a page of the folder list.
     pub fn put_folders(&mut self, page: &[Value]) -> Result<()> {
         self.change(|tx| {
+            let mut renamed = Vec::new();
             for f in page {
                 let Some(id) = f["id"].as_str() else { continue };
                 if !f["@removed"].is_null() {
@@ -379,6 +404,14 @@ impl Mirror {
                 if f["@odata.type"].as_str() == Some("#microsoft.graph.mailSearchFolder") {
                     continue;
                 }
+                let place = || {
+                    tx.prepare_cached("SELECT name, parent FROM folders WHERE id = ?1")?
+                        .query_row([id], |r| {
+                            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+                        })
+                        .optional()
+                };
+                let old = place()?;
                 tx.execute(
                     "INSERT INTO folders (id, name, parent) VALUES (?1, ?2, ?3)
                      ON CONFLICT (id) DO UPDATE SET name = COALESCE(?4, name),
@@ -390,6 +423,9 @@ impl Mirror {
                         f["displayName"].as_str(),
                     ],
                 )?;
+                if old.is_some() && old != place()? {
+                    renamed.push(id);
+                }
             }
             // A folder that went to Deleted Items took its messages along.
             let folders = Folders::read(tx)?;
@@ -408,6 +444,17 @@ impl Mirror {
                     .collect::<rusqlite::Result<_>>()?;
                 for i in items {
                     put(tx, &folders, &folder, &i.graph_id, &Map::new(), By::Us)?;
+                }
+            }
+            // Its messages have another label now, and so have those below it.
+            if !renamed.is_empty() {
+                let modseq = count_up(tx, "modseq")?;
+                let below = |id: &&String| folders.path(id).any(|f| renamed.contains(&f));
+                for id in folders.all.keys().filter(below) {
+                    tx.execute(
+                        "UPDATE items SET modseq = ?2 WHERE folder = ?1",
+                        params![id, modseq as i64],
+                    )?;
                 }
             }
             Ok(())
@@ -444,6 +491,34 @@ impl Mirror {
             .collect();
         out.sort_by_cached_key(|(id, name)| (name.to_lowercase(), id.clone()));
         Ok(out)
+    }
+
+    /// The deepest folder that is there of those on the way to `name`, and what
+    /// is left of the name. Upper and lower case are the same to Exchange.
+    pub fn nearest(&self, name: &str) -> Result<(Option<String>, String)> {
+        let folders = Folders::read(&self.db)?;
+        let mut best = (None, name.to_owned());
+        for id in folders.all.keys() {
+            if folders.box_of(id) != SpecialUse::All || folders.left_out(id) {
+                continue;
+            }
+            let Some(rest) = below(name, &folders.full_name(id)) else {
+                continue;
+            };
+            if rest.len() < best.1.len() {
+                best = (Some(id.clone()), rest.to_owned());
+            }
+        }
+        Ok(best)
+    }
+
+    /// Its own name, without those above it, and the folder that it is in.
+    pub fn folder_place(&self, id: &str) -> Result<(String, Option<String>)> {
+        Ok(self.db.query_row(
+            "SELECT name, parent FROM folders WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
     }
 
     pub fn well_known(&self, name: &str) -> Result<Option<String>> {
