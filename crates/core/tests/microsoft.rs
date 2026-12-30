@@ -8,6 +8,7 @@ use mail_parser_lite::header;
 use roligmail_core::auth::{MemoryStore, OAuthClient, SecretStore, TokenManager};
 use roligmail_core::blobs::BlobStore;
 use roligmail_core::compose::Draft;
+use roligmail_core::filters::Filter;
 use roligmail_core::gmail::{Idle, IdleOutcome, ImapOps, SpecialUse};
 use roligmail_core::microsoft::{GraphSender, GraphSession, Mailbox};
 use roligmail_core::service::MailService;
@@ -885,6 +886,36 @@ async fn folders_are_made_renamed_and_deleted() {
     trash.sort();
     assert_eq!(trash, ["list", "plan"]);
     assert_eq!(e.inbox(), ["new"]);
+}
+
+#[tokio::test]
+async fn a_filter_moves_new_mail_to_a_folder() {
+    let e = env().await;
+    let mut store = Store::open(&e.svc.db_path()).unwrap();
+    store.kv_set("sign_in", "microsoft").unwrap();
+    e.mail("inbox", "old plan");
+    e.sync().await;
+    for label in ["Projects/Alpha", "Projects"] {
+        let filter = Filter {
+            to: ME.into(),
+            subject: "plan".into(),
+            label: label.into(),
+            archive: true,
+            read: true,
+            ..Filter::default()
+        };
+        e.svc.save_filter(filter).unwrap();
+    }
+    assert!(!e.svc.filters().unwrap()[0].archive, "it has a folder");
+    let plan = e.mail("inbox", "new plan");
+    e.mail("inbox", "lunch");
+    e.sync().await;
+    assert_eq!(e.folder_of(&plan), "alpha");
+    assert_eq!(e.server.state().messages[&plan].json["isRead"], true);
+    assert_eq!(e.inbox(), ["lunch", "old plan"]);
+    e.svc.delete_label("Projects").await.unwrap_err();
+    e.svc.delete_label("Projects/Alpha").await.unwrap();
+    assert_eq!(e.svc.filters().unwrap()[0].label, "Projects");
 }
 
 #[tokio::test]

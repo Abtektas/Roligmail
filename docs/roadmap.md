@@ -21,7 +21,7 @@ Rule: every phase starts with its own plan. Plans are written from the actual re
 
 ## Open work
 
-As of 2026-12-29, for contributors and for agents that work on the code. What is not tested and what is known to be wrong stands in the [Status](../README.md#status) of the README and is not repeated here. To take something up, open an issue first, so that nobody does the work twice. When something is finished, take it out here and correct the Status.
+As of 2026-12-30, for contributors and for agents that work on the code. What is not tested and what is known to be wrong stands in the [Status](../README.md#status) of the README and is not repeated here. To take something up, open an issue first, so that nobody does the work twice. When something is finished, take it out here and correct the Status.
 
 ### Planned
 
@@ -36,7 +36,7 @@ As of 2026-12-29, for contributors and for agents that work on the code. What is
 ### Wanted, without a plan
 
 - The colours of labels.
-- Filters that sort new mail.
+- Filters on the text of a mail, and for the mail that is there already.
 - Microsoft 365: signed or encrypted mails of more than 3 MB, which cannot be split (`crates/core/src/microsoft/large.rs`), and shared mailboxes.
 - Another sender address of the same account at Microsoft 365. At Gmail it can be added in Settings.
 - Editing tables in a mail.

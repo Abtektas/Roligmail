@@ -11,7 +11,7 @@ vi.mock('../api', async (orig) => ({
   }),
 }));
 
-import { api, type Health, type Mac, type Settings as Data } from '../api';
+import { api, type Filter, type Health, type Mac, type Settings as Data } from '../api';
 import { get } from 'svelte/store';
 import { accounts, signingIn } from '../accounts';
 import { emptyDraft } from '../compose';
@@ -172,6 +172,63 @@ test('another_address_to_send_from_is_added_and_removed', async () => {
   await flush();
   expect(remove).toHaveBeenCalledWith(1, 'Club <c@x.no>');
   expect(screen.queryByText('Club <c@x.no>')).toBeNull();
+});
+
+test('a_filter_is_made_changed_and_removed', async () => {
+  const f: Filter = { id: 0, from: 'news', to: '', subject: '', label: 'Shops', archive: true, read: false, star: false };
+  const read = vi.spyOn(api, 'filters').mockResolvedValue([]);
+  vi.spyOn(api, 'labels').mockResolvedValue(['Shops']);
+  const save = vi.spyOn(api, 'saveFilter').mockRejectedValueOnce('refused: say what the filter does').mockResolvedValue();
+  const remove = vi.spyOn(api, 'removeFilter').mockResolvedValue();
+  const words = text.filters;
+  await open('filters');
+  expect(screen.getByText(words.none)).toBeTruthy();
+  const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+  const submit = async () => {
+    await fireEvent.submit(field(words.from).form!);
+    await flush();
+  };
+  await fireEvent.input(field(words.from), { target: { value: 'news' } });
+  await submit();
+  expect(screen.getByRole('alert').textContent).toContain('say what the filter does');
+  expect(field(words.from).value).toBe('news');
+  await fireEvent.input(field(words.label), { target: { value: 'Shops' } });
+  await fireEvent.click(field(words.archive));
+  read.mockResolvedValue([{ ...f, id: 1 }]);
+  await submit();
+  expect(save).toHaveBeenLastCalledWith(1, f);
+  expect(field(words.from).value).toBe('');
+  expect(screen.getByText(`${words.then.label('Shops')}, ${words.archive}`)).toBeTruthy();
+
+  const name = words.when([[words.from, 'news']]);
+  await fireEvent.click(screen.getByRole('button', { name: `${words.edit}: ${name}` }));
+  await fireEvent.click(field(words.read));
+  await submit();
+  expect(save).toHaveBeenLastCalledWith(1, { ...f, id: 1, read: true });
+  read.mockResolvedValue([]);
+  await fireEvent.click(screen.getByRole('button', { name: `${text.remove}: ${name}` }));
+  await flush();
+  expect(remove).toHaveBeenCalledExactlyOnceWith(1, 1);
+  expect(screen.getByText(words.none)).toBeTruthy();
+});
+
+test('a_filter_at_microsoft_moves_to_a_folder_that_is_made_first', async () => {
+  accounts.set([{ number: 1, email: 'u@example.com', open: true, labels: false }]);
+  vi.spyOn(api, 'filters').mockResolvedValue([]);
+  vi.spyOn(api, 'folders').mockResolvedValue(['Work']);
+  const make = vi.spyOn(api, 'createFolder').mockResolvedValue('Work/New');
+  const save = vi.spyOn(api, 'saveFilter').mockResolvedValue();
+  const words = text.filters;
+  await open('filters');
+  await fireEvent.input(screen.getByLabelText(words.subject), { target: { value: 'plan' } });
+  expect(screen.getByLabelText(words.archive)).toBeTruthy();
+  const folder = screen.getByLabelText<HTMLInputElement>(words.folder);
+  await fireEvent.input(folder, { target: { value: 'work/New' } });
+  expect(screen.queryByLabelText(words.archive)).toBeNull();
+  await fireEvent.submit(folder.form!);
+  await flush();
+  expect(make).toHaveBeenCalledWith(1, 'work/New');
+  expect(save).toHaveBeenCalledWith(1, expect.objectContaining({ subject: 'plan', label: 'Work/New' }));
 });
 
 test('images_undo_and_senders', async () => {

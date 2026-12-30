@@ -22,6 +22,8 @@ so reading, searching and moving between messages never waits on the network.
   off and creating new ones, with undo, and renaming and deleting them. The folders
   of Microsoft 365 are listed in the same place: mail can be moved to them, and they can be made,
   renamed and deleted.
+- Filters, in Settings: new mail in the Inbox gets a label or goes to a folder, is
+  archived, marked as read or starred by its sender, recipients or subject.
 - Thread view with sanitised HTML or plain text; remote images blocked until
   allowed, per message or per sender.
 - Warning when a link's text and target differ.
@@ -55,7 +57,7 @@ so reading, searching and moving between messages never waits on the network.
 
 ## Status
 
-As of 2026-12-29. This list is kept by hand; correct it when something changes.
+As of 2026-12-30. This list is kept by hand; correct it when something changes.
 Planned features and jobs to pick up are in the roadmap, under
 [Open work](docs/roadmap.md#open-work).
 
@@ -112,6 +114,7 @@ Planned features and jobs to pick up are in the roadmap, under
   that it does not.
 - Moving mail to a folder of Microsoft 365, and making, renaming and deleting
   folders there, with a real account.
+- Filters, with a real account.
 - Mails and drafts of more than 3 MB at Microsoft 365, whose large attachments
   go up one by one, with a real account.
 - Sending after a sign-in with an app password.
@@ -137,8 +140,9 @@ Planned features and jobs to pick up are in the roadmap, under
   a check whether a certificate was revoked, smart cards on macOS, and search in
   encrypted mail. What was decrypted stays in memory only, so the card is needed
   again after a restart.
-- Filters like those of Gmail that sort new mail. Labels cannot be given a colour
-  here, one without mail is not listed, and there is no list of the labels of all
+- Filters work only while Roligmail runs, look at the sender, the recipients and the
+  subject only, and cannot be used on mail that is there already. Those of Gmail
+  and Outlook are not shown. Labels cannot be given a colour here, one without mail is not listed, and there is no list of the labels of all
   accounts together.
 - Microsoft 365: sending from another address of the same account.
 - The window in other languages than English.

@@ -14,6 +14,7 @@ use crate::compose::mime::{ComposeError, MAX_SEND_BYTES, build, parse_address, r
 use crate::compose::prefill::{self, Original, addr_key, mailbox_key};
 use crate::compose::{AttachmentRef, Draft, DraftId, DraftKind, DraftSync, SavedDraft, mail_text};
 use crate::events::{CoreEvent, EventBus, SyncHealth};
+use crate::filters::{self, Filter};
 use crate::gmail::{GmailSession, Idle, ImapOps, SpecialUse, labels, trusted_sender};
 use crate::lock::{SyncLock, private_dir};
 use crate::microsoft::{GraphSender, GraphSession, Mailbox};
@@ -221,7 +222,7 @@ fn signs_in_with_password(store: &Store) -> Result<bool> {
     Ok(store.kv_get(SIGN_IN_KEY)?.as_deref() == Some(APP_PASSWORD))
 }
 
-fn provider(store: &Store) -> Result<Provider> {
+pub(crate) fn provider(store: &Store) -> Result<Provider> {
     Ok(match store.kv_get(SIGN_IN_KEY)?.as_deref() {
         Some(MICROSOFT) => Provider::Microsoft,
         _ => Provider::Google,
@@ -592,7 +593,12 @@ where
                 if !store.initial_sync_done(self.acct, &synced)? {
                     initial::run(conn, &mut store, self.acct, self.cfg.initial_window).await?;
                 }
-                incremental::shallow(conn, &mut store, self.acct).await
+                let report = incremental::shallow(conn, &mut store, self.acct).await?;
+                let folders = provider(&store)? == Provider::Microsoft;
+                if !filters::run(&mut store, self.acct, &report.new, folders)?.is_empty() {
+                    ops::drain(conn, &mut store, self.acct, &self.bus, now).await?;
+                }
+                Ok(report)
             })
             .await?;
         store.remove_unused_blobs(&self.blobs)?;
@@ -762,7 +768,9 @@ where
         }
         self.with_conn(async |conn| conn.rename_label(from, &to).await)
             .await?;
-        self.lock().rename_label(self.acct, from, &to)?;
+        let mut store = self.lock();
+        store.rename_label(self.acct, from, &to)?;
+        filters::follow_label(&mut store, from, Some(&to), true)?;
         Ok(to)
     }
 
@@ -783,7 +791,42 @@ where
                 }
             }
         }
-        store.delete_label(self.acct, name)
+        store.delete_label(self.acct, name)?;
+        filters::follow_label(&mut store, name, None, folder)
+    }
+
+    /// What happens by itself to new mail in the Inbox, in the order it was made.
+    pub fn filters(&self) -> Result<Vec<Filter>> {
+        filters::list(&self.lock())
+    }
+
+    /// Saves a new filter (`id` 0) or a changed one. It is for mail that comes
+    /// from now on.
+    pub fn save_filter(&self, filter: Filter) -> Result<()> {
+        let mut filter = filter.checked(!self.can_label()?)?;
+        let mut store = self.lock();
+        let lower = filter.label.to_lowercase();
+        let known = store.labels(self.acct)?;
+        if let Some(label) = known.into_iter().find(|l| l.to_lowercase() == lower) {
+            filter.label = label;
+        }
+        let mut all = filters::list(&store)?;
+        match all.iter_mut().find(|f| f.id == filter.id) {
+            Some(there) => *there = filter,
+            None => {
+                filter.id = all.iter().map(|f| f.id).max().unwrap_or_default() + 1;
+                all.push(filter);
+            }
+        }
+        filters::save(&mut store, &all)
+    }
+
+    /// What it did stays.
+    pub fn remove_filter(&self, id: u32) -> Result<()> {
+        let mut store = self.lock();
+        let mut all = filters::list(&store)?;
+        all.retain(|f| f.id != id);
+        filters::save(&mut store, &all)
     }
 
     /// All labels, if `name` is one that can be changed now.
